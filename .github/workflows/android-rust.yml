@@ -141,7 +141,7 @@ jobs:
       - run: cargo install cargo-tessera --locked
       - name: Build x86_64 debug APK
         run: cargo tessera android build --arch x86_64 --format apk
-      - name: Write emulator screenshot script
+      - name: Write emulator screenshot & diagnostics script
         run: |
           cat << 'SCRIPT' > /tmp/emu_capture.sh
           #!/usr/bin/env bash
@@ -150,46 +150,56 @@ jobs:
             local name="$1"
             adb shell screencap -p "/sdcard/${name}.png" && adb pull "/sdcard/${name}.png" "emulator-${name}.png" && adb shell rm -f "/sdcard/${name}.png" || echo "SHOT FAILED: ${name}"
           }
-          dump_log() {
-            adb logcat -d -t 500 > emulator-logcat.txt 2>&1 || true
+          capture_diag() {
+            adb shell pidof org.phireox.meteon > emulator-pid.txt 2>&1 || echo "APP NOT RUNNING" >> emulator-pid.txt
+            adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp|org.phireox.meteon|SurfaceView' > emulator-focus.txt 2>&1 || true
+            adb shell dumpsys activity activities | head -n 80 > emulator-activities.txt 2>&1 || true
+            adb logcat -d -b crash > emulator-crash.txt 2>&1 || true
+            adb logcat -d Meteon:V tessera:V wgpu:V wgpu_hal:V wgpu_core:V RustStdoutStderr:V AndroidRuntime:E libc:F DEBUG:F ActivityTaskManager:I '*:S' > emulator-meteon.txt 2>&1 || true
+            adb logcat -d -b main,system,crash > emulator-logcat-full.txt 2>&1 || true
           }
-          trap dump_log EXIT
+          trap capture_diag EXIT
 
           APK=$(find gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
           echo "APK=${APK}"
           test -n "${APK}" || exit 1
-          adb shell wm size > emulator-display.txt 2>&1 || true
-          adb shell wm density >> emulator-display.txt 2>&1 || true
-          adb shell dumpsys window displays | head -n 40 >> emulator-display.txt 2>&1 || true
-
           adb install -r "${APK}" || exit 1
           adb logcat -c || true
+          adb logcat -b all -c || true
+          # Dismiss any setup wizard overlay before launching
+          adb shell input keyevent 3; sleep 1
+          adb logcat -v time > emulator-logcat-live.txt 2>&1 &
+          LOG_PID=$!
+
           adb shell am start -W -n org.phireox.meteon/com.tessera.TesseraGameActivity || true
-          sleep 0.5
+          sleep 1.0
           shot 01-splash
-          sleep 5
+          sleep 6.0
           shot 02-home
-          adb shell pidof org.phireox.meteon > emulator-pid.txt 2>&1 || echo "APP NOT RUNNING" >> emulator-pid.txt
-          cat emulator-pid.txt
-          dump_log
+          capture_diag
+          echo "=== PID ==="; cat emulator-pid.txt
+          echo "=== FOCUS ==="; cat emulator-focus.txt
+          echo "=== CRASH ==="; cat emulator-crash.txt | head -n 60
+          echo "=== METEON LOG ==="; tail -n 80 emulator-meteon.txt
 
-          # Top pill bar (1080x2400 @ 420dpi, safe top ~128px)
-          adb shell input tap 95 190; sleep 1.5; shot 03-drawer
-          adb shell input keyevent 4; sleep 1.0
-          adb shell input tap 295 190; sleep 1.5; shot 04-tasks
-          adb shell input tap 475 190; sleep 1.5; shot 05-journal
-          adb shell input tap 655 190; sleep 1.5; shot 06-inbox
-          adb shell input tap 995 190; sleep 1.5; shot 07-settings
-          adb shell input keyevent 4; sleep 1.0
-
-          # Floating bottom dock
-          adb shell input tap 115 2230; sleep 1.5; shot 08-search
-          adb shell input keyevent 4; sleep 1.0
-          adb shell input tap 540 2230; sleep 1.5; shot 09-assistant
-          adb shell input keyevent 4; sleep 1.0
-          adb shell input tap 965 2230; sleep 1.5; shot 10-editor
-          adb shell input keyevent 4; sleep 1.0
-
+          # Only tap through app screens if Meteon is actually focused
+          if grep -q "org.phireox.meteon" emulator-focus.txt; then
+            adb shell input tap 95 190; sleep 1.5; shot 03-drawer
+            adb shell input keyevent 4; sleep 1.0
+            adb shell input tap 295 190; sleep 1.5; shot 04-tasks
+            adb shell input tap 475 190; sleep 1.5; shot 05-journal
+            adb shell input tap 655 190; sleep 1.5; shot 06-inbox
+            adb shell input tap 995 190; sleep 1.5; shot 07-settings
+            adb shell input keyevent 4; sleep 1.0
+            adb shell input tap 115 2230; sleep 1.5; shot 08-search
+            adb shell input keyevent 4; sleep 1.0
+            adb shell input tap 540 2230; sleep 1.5; shot 09-assistant
+            adb shell input keyevent 4; sleep 1.0
+            adb shell input tap 965 2230; sleep 1.5; shot 10-editor
+          else
+            echo "WARNING: org.phireox.meteon is NOT focused; skipping taps"
+          fi
+          kill "${LOG_PID}" 2>/dev/null || true
           ls -lh emulator-* || true
           SCRIPT
           chmod +x /tmp/emu_capture.sh
@@ -208,6 +218,4 @@ jobs:
           name: emulator-screenshots
           path: |
             emulator-*.png
-            emulator-logcat.txt
-            emulator-display.txt
-            emulator-pid.txt
+            emulator-*.txt
