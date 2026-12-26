@@ -621,11 +621,12 @@ pub fn canvas_screen(app: State<AppState>, palette: Palette) {
                     text("Canvas & Mind Maps")
                         .size(TEXT_TITLE)
                         .color(palette.text);
-                    action_pill("+ Node".to_string(), false, palette).on_click(move || {
+                    action_pill("+ Node".to_string(), true, palette).on_click(move || {
                         app.with_mut(|s| {
                             let n = s.canvas_doc.nodes.len() as f32;
                             s.canvas_doc
                                 .add_node("text", "New idea", 40.0 * n, 60.0 * n);
+                            s.persist_workspace();
                         });
                     });
                 });
@@ -707,7 +708,9 @@ pub fn flashcards_screen(app: State<AppState>, palette: Palette) {
                                             r == ReviewRating::Good,
                                             palette,
                                         )
-                                        .on_click(move || app.with_mut(|s| s.review_first_card(r)));
+                                        .on_click(
+                                            move || app.with_mut(|s| s.review_active_card(r)),
+                                        );
                                         spacer().modifier(Modifier::new().width(SPACE_XS));
                                     }
                                 });

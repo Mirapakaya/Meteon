@@ -141,6 +141,19 @@ pub fn settings_screen(app: State<AppState>, tab: SettingsTab, palette: Palette)
                         });
                     });
                 }
+                SettingsTab::Language => {
+                    let cur = prefs.language;
+                    card_container(palette).child(move || {
+                        column().modifier(Modifier::new().fill_max_width().padding_all(SPACE_LG)).children(move || {
+                            for lang in meteon_core::AppLanguage::ALL {
+                                action_pill(lang.label().to_string(), cur == *lang, palette).on_click(move || {
+                                    app.with_mut(|s| s.set_language(*lang));
+                                });
+                                spacer().modifier(Modifier::new().height(SPACE_XS));
+                            }
+                        });
+                    });
+                }
                 SettingsTab::Notifications => {
                     let lr = prefs.local_reminders;
                     card_container(palette).child(move || {
@@ -158,7 +171,18 @@ pub fn settings_screen(app: State<AppState>, tab: SettingsTab, palette: Palette)
                             text("Offline-first · Zero accounts · Zero telemetry · Zero tracking").size(TEXT_SMALL).color(palette.accent);
                             spacer().modifier(Modifier::new().height(SPACE_SM));
                             text(format!("Encrypted pages: {encrypted_count} · Locked pages: {locked_count}")).size(TEXT_SMALL).color(palette.text);
+                            let caps = crate::platform::android::capabilities();
                             text(format!("Key storage: {}", crate::platform::android::secure_storage_status())).size(TEXT_META).color(palette.text_muted);
+                            text(format!(
+                                "JNI status — Files: {} · SAF: {} · Photo: {} · Keystore: {} · Alarms: {} · Share: {} · TalkBack: {}",
+                                if caps.app_files_dir { "ready" } else { "pending" },
+                                if caps.saf_picker { "ready" } else { "pending" },
+                                if caps.photo_picker { "ready" } else { "pending" },
+                                if caps.keystore { "ready" } else { "pending" },
+                                if caps.alarm_notifications { "ready" } else { "pending" },
+                                if caps.share_intent { "ready" } else { "pending" },
+                                if caps.talkback_accesskit { "ready" } else { "pending" },
+                            )).size(TEXT_META).color(palette.text_muted);
                             spacer().modifier(Modifier::new().height(SPACE_SM));
                             setting_toggle("App lock".to_string(), al, palette).on_toggle(move |v| {
                                 app.with_mut(|s| { s.prefs.app_lock_enabled = v; s.persist_prefs(); });

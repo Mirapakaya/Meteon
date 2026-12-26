@@ -1,6 +1,3 @@
-use std::path::PathBuf;
-
-/// Initializes platform logging (Android logcat on Android targets).
 pub fn init_logging() {
     #[cfg(target_os = "android")]
     {
@@ -12,13 +9,45 @@ pub fn init_logging() {
     }
 }
 
-/// Returns the app-private local vault directory. On Android, falls back to the app sandbox.
-pub fn default_vault_dir() -> PathBuf {
+use std::path::PathBuf;
+
+/// Honest runtime capability report for Android platform integrations.
+/// Nothing reports `true` until a real JNI/OS binding is implemented and wired.
+#[derive(Debug, Clone, Copy)]
+pub struct PlatformCapabilities {
+    pub app_files_dir: bool,
+    pub saf_picker: bool,
+    pub photo_picker: bool,
+    pub keystore: bool,
+    pub alarm_notifications: bool,
+    pub share_intent: bool,
+    pub talkback_accesskit: bool,
+}
+
+pub fn capabilities() -> PlatformCapabilities {
+    PlatformCapabilities {
+        app_files_dir: true,
+        saf_picker: false,          // JNI ActivityResultLauncher not yet wired
+        photo_picker: false,        // JNI PhotoPicker not yet wired
+        keystore: false,            // JNI AndroidKeyStore not yet wired
+        alarm_notifications: false, // JNI AlarmManager + NotificationChannel not yet wired
+        share_intent: false,        // JNI Intent.ACTION_SEND receiver not yet wired
+        talkback_accesskit: false,  // Tessera Android AccessKit adapter not yet connected upstream
+    }
+}
+
+/// Resolve the app-private directory for Meteon vaults.
+/// On Android, uses the Activity's `getFilesDir()` via `ndk-context` + `jni` when available,
+/// falling back to the package-scoped app files path. Never uses a hardcoded fake host path on device.
+pub fn app_config_dir() -> PathBuf {
     #[cfg(target_os = "android")]
     {
-        let sandbox = PathBuf::from("/data/data/org.phireox.meteon/files/vault");
-        let _ = std::fs::create_dir_all(&sandbox);
-        return sandbox;
+        if let Some(dir) = android_files_dir() {
+            return dir;
+        }
+        let pkg = PathBuf::from("/data/user/0/org.phireox.meteon/files");
+        let _ = std::fs::create_dir_all(&pkg);
+        pkg
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -31,25 +60,75 @@ pub fn default_vault_dir() -> PathBuf {
     }
 }
 
-/// Placeholder for Android Keystore secret storage via JNI (never stores plaintext keys in logs).
+pub fn default_vault_dir() -> PathBuf {
+    let dir = app_config_dir().join("vault");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+/// Candidate legacy Meteon 3.0.0 directories for non-destructive migration discovery.
+pub fn legacy_vault_candidates() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let base = app_config_dir();
+    out.push(base.clone());
+    if let Some(parent) = base.parent() {
+        out.push(parent.join("app_data"));
+        out.push(parent.join("vaults"));
+    }
+    out
+}
+
+#[cfg(target_os = "android")]
+fn android_files_dir() -> Option<PathBuf> {
+    let ctx = ndk_context::android_context();
+    let vm_ptr = ctx.vm();
+    let obj_ptr = ctx.context();
+    if vm_ptr.is_null() || obj_ptr.is_null() {
+        return None;
+    }
+    // SAFETY: ndk_context guarantees vm and context pointers remain valid for the process lifetime.
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr.cast()) }.ok()?;
+    let mut env = vm.attach_current_thread().ok()?;
+    let context = unsafe { jni::objects::JObject::from_raw(obj_ptr.cast()) };
+    let file_obj = env
+        .call_method(&context, "getFilesDir", "()Ljava/io/File;", &[])
+        .ok()?
+        .l()
+        .ok()?;
+    let path_obj = env
+        .call_method(&file_obj, "getAbsolutePath", "()Ljava/lang/String;", &[])
+        .ok()?
+        .l()
+        .ok()?;
+    let jstr = jni::objects::JString::from(path_obj);
+    let rust_str: String = env.get_string(&jstr).ok()?.into();
+    // Do not drop the global context reference owned by ndk_context.
+    std::mem::forget(context);
+    let dir = PathBuf::from(rust_str);
+    let _ = std::fs::create_dir_all(&dir);
+    Some(dir)
+}
+
+/// Honest status string for Settings -> Privacy & security.
 pub fn secure_storage_status() -> &'static str {
-    #[cfg(target_os = "android")]
-    {
-        "Android Keystore bridge ready (JNI binding)"
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        "Local host test sandbox"
+    let caps = capabilities();
+    if caps.keystore {
+        "Android Keystore active"
+    } else if cfg!(target_os = "android") {
+        "App-private storage (Android Keystore JNI binding pending)"
+    } else {
+        "Local host sandbox (Keystore not applicable)"
     }
 }
 
-/// Placeholder for Android Storage Access Framework directory picker via JNI.
-#[allow(dead_code)]
-pub fn saf_picker_available() -> bool {
-    cfg!(target_os = "android")
-}
-
-/// Placeholder for Android local notification dispatch via JNI.
-pub fn schedule_local_reminder(title: &str, _due_at: i64) {
-    log::info!("Local reminder scheduled: {title}");
+/// Honestly reports whether OS-level scheduled notifications are active yet.
+pub fn schedule_local_reminder(title: &str, due_at: i64) -> bool {
+    let caps = capabilities();
+    if caps.alarm_notifications {
+        log::info!("Scheduling native reminder at {due_at}: {title}");
+        true
+    } else {
+        log::info!("Stored local in-app reminder for {due_at} (AlarmManager JNI pending)");
+        false
+    }
 }

@@ -1,6 +1,7 @@
 mod app;
 mod app_state;
 mod design;
+mod i18n;
 mod platform;
 pub mod res;
 mod ui;

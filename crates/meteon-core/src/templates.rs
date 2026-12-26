@@ -240,6 +240,16 @@ pub fn builtin_templates() -> Vec<BuiltinTemplate> {
     ]
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CustomTemplate {
+    pub id: String,
+    pub title: String,
+    pub icon: String,
+    pub category: String,
+    pub description: String,
+    pub markdown: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

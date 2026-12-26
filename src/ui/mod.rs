@@ -1,5 +1,6 @@
 pub mod assistant;
 pub mod databases;
+pub mod extra_views;
 pub mod home;
 pub mod page;
 pub mod settings;

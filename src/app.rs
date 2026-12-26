@@ -4,6 +4,10 @@ use crate::{
     ui::{
         assistant::assistant_sheet,
         databases::database_screen,
+        extra_views::{
+            import_export_screen, mindmap_screen, quick_capture_screen, tag_view_screen,
+            tags_screen, vault_manager_screen,
+        },
         home::home_screen,
         page::page_screen,
         settings::settings_screen,
@@ -30,7 +34,7 @@ use tessera_ui::{Modifier, WindowInsets, remember, system_back::system_back_hand
 
 #[tessera]
 pub fn app() {
-    let state = remember(AppState::load_or_seed);
+    let state = remember(AppState::load_or_init);
     let theme_mode = state.with(|s| s.prefs.theme);
     let palette = Palette::for_mode(theme_mode);
     let can_go_back = state.with(|s| {
@@ -112,6 +116,24 @@ pub fn app() {
                                         }
                                         Route::Flashcards => {
                                             flashcards_screen(state, palette);
+                                        }
+                                        Route::Tags => {
+                                            tags_screen(state, palette);
+                                        }
+                                        Route::TagView(tag) => {
+                                            tag_view_screen(state, tag, palette);
+                                        }
+                                        Route::MindMap(_) => {
+                                            mindmap_screen(state, palette);
+                                        }
+                                        Route::QuickCapture => {
+                                            quick_capture_screen(state, palette);
+                                        }
+                                        Route::VaultManager => {
+                                            vault_manager_screen(state, palette);
+                                        }
+                                        Route::ImportExport => {
+                                            import_export_screen(state, palette);
                                         }
                                         Route::Files => {
                                             files_screen(state, "Files".to_string(), 0, palette);

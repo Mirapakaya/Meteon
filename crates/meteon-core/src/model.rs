@@ -26,6 +26,34 @@ pub enum ThemeMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
+pub enum AppLanguage {
+    #[default]
+    En,
+    Es,
+    Pt,
+    Ru,
+}
+
+impl AppLanguage {
+    pub const ALL: &'static [AppLanguage] = &[
+        AppLanguage::En,
+        AppLanguage::Es,
+        AppLanguage::Pt,
+        AppLanguage::Ru,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AppLanguage::En => "English",
+            AppLanguage::Es => "Español",
+            AppLanguage::Pt => "Português",
+            AppLanguage::Ru => "Русский",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
 pub enum ReadingFont {
     #[default]
     Sans,
@@ -127,6 +155,10 @@ pub struct AppPreferences {
     pub assistant_enabled: bool,
     pub ai_consent_providers: BTreeMap<String, bool>,
     pub recent_searches: Vec<String>,
+    #[serde(default)]
+    pub language: AppLanguage,
+    #[serde(default)]
+    pub tag_colors: BTreeMap<String, String>,
 }
 
 impl Default for AppPreferences {
@@ -147,6 +179,8 @@ impl Default for AppPreferences {
             assistant_enabled: false,
             ai_consent_providers: BTreeMap::new(),
             recent_searches: Vec::new(),
+            language: AppLanguage::En,
+            tag_colors: BTreeMap::new(),
         }
     }
 }
@@ -233,6 +267,12 @@ pub enum Route {
     Graph(Option<PageId>),
     Flashcards,
     Files,
+    Tags,
+    TagView(String),
+    MindMap(PageId),
+    QuickCapture,
+    VaultManager,
+    ImportExport,
     Archive,
     Trash,
     Settings(SettingsTab),
@@ -245,6 +285,7 @@ pub enum SettingsTab {
     Profile,
     Appearance,
     Editor,
+    Language,
     Notifications,
     Privacy,
     Vault,
@@ -257,6 +298,7 @@ impl SettingsTab {
         SettingsTab::Profile,
         SettingsTab::Appearance,
         SettingsTab::Editor,
+        SettingsTab::Language,
         SettingsTab::Notifications,
         SettingsTab::Privacy,
         SettingsTab::Vault,
@@ -270,6 +312,7 @@ impl SettingsTab {
             SettingsTab::Profile => "Profile",
             SettingsTab::Appearance => "Appearance",
             SettingsTab::Editor => "Editor",
+            SettingsTab::Language => "Language",
             SettingsTab::Notifications => "Notifications",
             SettingsTab::Privacy => "Privacy & security",
             SettingsTab::Vault => "Vault & storage",

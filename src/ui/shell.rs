@@ -1,4 +1,4 @@
-use crate::{app_state::AppState, design::tokens::*};
+use crate::{app_state::AppState, design::tokens::*, i18n::Strings};
 use meteon_core::{Route, SettingsTab, editor::BlockDoc};
 use tessera_components::{
     alignment::{Alignment, CrossAxisAlignment, MainAxisAlignment},
@@ -231,6 +231,7 @@ pub fn floating_bottom_dock(app: State<AppState>, palette: Palette) {
 
 #[tessera]
 pub fn workspace_drawer(app: State<AppState>, palette: Palette) {
+    let tr = Strings::for_lang(app.with(|s| s.prefs.language));
     let (open, ws_name, pages, db_id) = app.with(|s| {
         let live_pages: Vec<(String, String)> = s
             .pages
@@ -298,15 +299,15 @@ pub fn workspace_drawer(app: State<AppState>, palette: Palette) {
                                 .color(palette.border);
                         })
                         .item(move || {
-                            drawer_entry("Home".to_string(), palette)
+                            drawer_entry(tr.home.to_string(), palette)
                                 .on_click(move || app.with_mut(|s| s.navigate(Route::Home)))
                         })
                         .item(move || {
-                            drawer_entry("Search".to_string(), palette)
+                            drawer_entry(tr.search.to_string(), palette)
                                 .on_click(move || app.with_mut(|s| s.navigate(Route::Search)))
                         })
                         .item(move || {
-                            drawer_entry("Tasks".to_string(), palette)
+                            drawer_entry(tr.tasks.to_string(), palette)
                                 .on_click(move || app.with_mut(|s| s.navigate(Route::Tasks)))
                         })
                         .item(move || {
@@ -314,15 +315,15 @@ pub fn workspace_drawer(app: State<AppState>, palette: Palette) {
                                 .on_click(move || app.with_mut(|s| s.navigate(Route::Calendar)))
                         })
                         .item(move || {
-                            drawer_entry("Journal".to_string(), palette)
+                            drawer_entry(tr.journal.to_string(), palette)
                                 .on_click(move || app.with_mut(|s| s.navigate(Route::Journal)))
                         })
                         .item(move || {
-                            drawer_entry("Inbox".to_string(), palette)
+                            drawer_entry(tr.inbox.to_string(), palette)
                                 .on_click(move || app.with_mut(|s| s.navigate(Route::Inbox)))
                         })
                         .item(move || {
-                            drawer_entry("Templates".to_string(), palette)
+                            drawer_entry(tr.templates.to_string(), palette)
                                 .on_click(move || app.with_mut(|s| s.navigate(Route::Templates)))
                         });
                     if let Some(id) = db_id {
@@ -335,34 +336,53 @@ pub fn workspace_drawer(app: State<AppState>, palette: Palette) {
                     }
                     let _ = list
                         .item(move || {
-                            drawer_entry("Graph".to_string(), palette)
+                            drawer_entry(tr.graph.to_string(), palette)
                                 .on_click(move || app.with_mut(|s| s.navigate(Route::Graph(None))))
                         })
                         .item(move || {
-                            drawer_entry("Canvas & Mind Maps".to_string(), palette).on_click(
-                                move || {
-                                    app.with_mut(|s| s.navigate(Route::Canvas("default".into())))
-                                },
-                            )
+                            drawer_entry(tr.canvas.to_string(), palette).on_click(move || {
+                                app.with_mut(|s| s.navigate(Route::Canvas("default".into())))
+                            })
                         })
                         .item(move || {
-                            drawer_entry("Flashcards".to_string(), palette)
+                            drawer_entry(tr.flashcards.to_string(), palette)
                                 .on_click(move || app.with_mut(|s| s.navigate(Route::Flashcards)))
                         })
                         .item(move || {
-                            drawer_entry("Files".to_string(), palette)
+                            drawer_entry(tr.tags.to_string(), palette)
+                                .on_click(move || app.with_mut(|s| s.navigate(Route::Tags)))
+                        })
+                        .item(move || {
+                            drawer_entry(tr.mindmap.to_string(), palette).on_click(move || {
+                                app.with_mut(|s| s.navigate(Route::MindMap("default".into())))
+                            })
+                        })
+                        .item(move || {
+                            drawer_entry(tr.quick_capture.to_string(), palette)
+                                .on_click(move || app.with_mut(|s| s.navigate(Route::QuickCapture)))
+                        })
+                        .item(move || {
+                            drawer_entry(tr.vault_manager.to_string(), palette)
+                                .on_click(move || app.with_mut(|s| s.navigate(Route::VaultManager)))
+                        })
+                        .item(move || {
+                            drawer_entry(tr.import_export.to_string(), palette)
+                                .on_click(move || app.with_mut(|s| s.navigate(Route::ImportExport)))
+                        })
+                        .item(move || {
+                            drawer_entry(tr.files.to_string(), palette)
                                 .on_click(move || app.with_mut(|s| s.navigate(Route::Files)))
                         })
                         .item(move || {
-                            drawer_entry("Archive".to_string(), palette)
+                            drawer_entry(tr.archive.to_string(), palette)
                                 .on_click(move || app.with_mut(|s| s.navigate(Route::Archive)))
                         })
                         .item(move || {
-                            drawer_entry("Trash".to_string(), palette)
+                            drawer_entry(tr.trash.to_string(), palette)
                                 .on_click(move || app.with_mut(|s| s.navigate(Route::Trash)))
                         })
                         .item(move || {
-                            drawer_entry("Settings".to_string(), palette).on_click(move || {
+                            drawer_entry(tr.settings.to_string(), palette).on_click(move || {
                                 app.with_mut(|s| s.navigate(Route::Settings(SettingsTab::Index)))
                             })
                         })

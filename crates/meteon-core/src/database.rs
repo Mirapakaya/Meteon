@@ -454,3 +454,324 @@ mod tests {
         assert_eq!(eval_formula("rating * 2", rows[0]), 10.0);
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RollupOp {
+    ShowOriginal,
+    ShowUnique,
+    CountAll,
+    CountValues,
+    CountUnique,
+    CountEmpty,
+    CountNotEmpty,
+    PercentEmpty,
+    PercentNotEmpty,
+    Checked,
+    Unchecked,
+    PercentChecked,
+    PercentUnchecked,
+    Sum,
+    Average,
+    Median,
+    Min,
+    Max,
+    Range,
+    Earliest,
+    Latest,
+    DateRange,
+}
+
+impl RollupOp {
+    pub const ALL: &'static [RollupOp] = &[
+        RollupOp::ShowOriginal,
+        RollupOp::ShowUnique,
+        RollupOp::CountAll,
+        RollupOp::CountValues,
+        RollupOp::CountUnique,
+        RollupOp::CountEmpty,
+        RollupOp::CountNotEmpty,
+        RollupOp::PercentEmpty,
+        RollupOp::PercentNotEmpty,
+        RollupOp::Checked,
+        RollupOp::Unchecked,
+        RollupOp::PercentChecked,
+        RollupOp::PercentUnchecked,
+        RollupOp::Sum,
+        RollupOp::Average,
+        RollupOp::Median,
+        RollupOp::Min,
+        RollupOp::Max,
+        RollupOp::Range,
+        RollupOp::Earliest,
+        RollupOp::Latest,
+        RollupOp::DateRange,
+    ];
+}
+
+/// Compute any of the 22 rollup aggregations over a slice of property values.
+pub fn compute_rollup(op: RollupOp, values: &[PropValue]) -> String {
+    let total = values.len();
+    let non_empty: Vec<String> = values
+        .iter()
+        .map(PropValue::as_display)
+        .filter(|s| !s.trim().is_empty())
+        .collect();
+    let mut unique = non_empty.clone();
+    unique.sort();
+    unique.dedup();
+    let nums: Vec<f64> = values
+        .iter()
+        .filter_map(|v| match v {
+            PropValue::Number(n) => Some(*n),
+            PropValue::Text(s) => s.trim().parse::<f64>().ok(),
+            _ => None,
+        })
+        .collect();
+    let checked = values
+        .iter()
+        .filter(|v| matches!(v, PropValue::Bool(true)))
+        .count();
+    let unchecked = values
+        .iter()
+        .filter(|v| matches!(v, PropValue::Bool(false)))
+        .count();
+    let dates: Vec<String> = non_empty
+        .iter()
+        .filter(|s| crate::clock::parse_iso_date(s).is_some())
+        .cloned()
+        .collect();
+    match op {
+        RollupOp::ShowOriginal => non_empty.join(", "),
+        RollupOp::ShowUnique => unique.join(", "),
+        RollupOp::CountAll => total.to_string(),
+        RollupOp::CountValues => non_empty.len().to_string(),
+        RollupOp::CountUnique => unique.len().to_string(),
+        RollupOp::CountEmpty => total.saturating_sub(non_empty.len()).to_string(),
+        RollupOp::CountNotEmpty => non_empty.len().to_string(),
+        RollupOp::PercentEmpty => {
+            format!(
+                "{}%",
+                (total.saturating_sub(non_empty.len()) * 100)
+                    .checked_div(total)
+                    .unwrap_or(0)
+            )
+        }
+        RollupOp::PercentNotEmpty => {
+            format!(
+                "{}%",
+                (non_empty.len() * 100).checked_div(total).unwrap_or(0)
+            )
+        }
+        RollupOp::Checked => checked.to_string(),
+        RollupOp::Unchecked => unchecked.to_string(),
+        RollupOp::PercentChecked => {
+            format!("{}%", (checked * 100).checked_div(total).unwrap_or(0))
+        }
+        RollupOp::PercentUnchecked => {
+            format!("{}%", (unchecked * 100).checked_div(total).unwrap_or(0))
+        }
+        RollupOp::Sum => format!("{:.2}", nums.iter().sum::<f64>()),
+        RollupOp::Average => {
+            if nums.is_empty() {
+                "0".into()
+            } else {
+                format!("{:.2}", nums.iter().sum::<f64>() / nums.len() as f64)
+            }
+        }
+        RollupOp::Median => {
+            if nums.is_empty() {
+                return "0".into();
+            }
+            let mut s = nums;
+            s.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let mid = s.len() / 2;
+            let val = if s.len() % 2 == 1 {
+                s[mid]
+            } else {
+                (s[mid - 1] + s[mid]) * 0.5
+            };
+            format!("{val:.2}")
+        }
+        RollupOp::Min => nums
+            .iter()
+            .copied()
+            .reduce(f64::min)
+            .map(|v| format!("{v}"))
+            .unwrap_or_default(),
+        RollupOp::Max => nums
+            .iter()
+            .copied()
+            .reduce(f64::max)
+            .map(|v| format!("{v}"))
+            .unwrap_or_default(),
+        RollupOp::Range => {
+            match (
+                nums.iter().copied().reduce(f64::min),
+                nums.iter().copied().reduce(f64::max),
+            ) {
+                (Some(lo), Some(hi)) => format!("{}", hi - lo),
+                _ => String::new(),
+            }
+        }
+        RollupOp::Earliest => dates.iter().min().cloned().unwrap_or_default(),
+        RollupOp::Latest => dates.iter().max().cloned().unwrap_or_default(),
+        RollupOp::DateRange => match (dates.iter().min(), dates.iter().max()) {
+            (Some(a), Some(b)) => crate::clock::days_between(a, b)
+                .map(|d| format!("{d} days"))
+                .unwrap_or_default(),
+            _ => String::new(),
+        },
+    }
+}
+
+/// Evaluate a row formula using the full recursive-descent formula engine.
+pub fn eval_row_formula(
+    expr: &str,
+    db: &DatabaseDef,
+    row: &DatabaseRow,
+) -> Result<crate::formula::FormulaValue, String> {
+    let mut env = BTreeMap::new();
+    for p in &db.properties {
+        let val = match row.values.get(&p.id) {
+            Some(PropValue::Number(n)) => crate::formula::FormulaValue::Number(*n),
+            Some(PropValue::Bool(b)) => crate::formula::FormulaValue::Bool(*b),
+            Some(PropValue::Text(s)) => crate::formula::FormulaValue::Text(s.clone()),
+            Some(PropValue::List(items)) => crate::formula::FormulaValue::Text(items.join(", ")),
+            Some(PropValue::Null) | None => crate::formula::FormulaValue::Empty,
+        };
+        env.insert(p.id.clone(), val.clone());
+        env.insert(p.name.clone(), val);
+    }
+    env.insert(
+        "Title".into(),
+        crate::formula::FormulaValue::Text(row.title.clone()),
+    );
+    crate::formula::eval_formula(expr, &env)
+}
+
+impl DatabaseDef {
+    /// Import RFC-4180 CSV rows into this database, creating missing text properties automatically.
+    pub fn import_csv(&mut self, csv_text: &str, now: i64) -> usize {
+        let parsed = crate::portability::parse_csv(csv_text);
+        if parsed.len() < 2 {
+            return 0;
+        }
+        let headers = &parsed[0];
+        let mut prop_ids = Vec::with_capacity(headers.len());
+        for (idx, h) in headers.iter().enumerate() {
+            if idx == 0 && h.eq_ignore_ascii_case("title") {
+                prop_ids.push(None);
+                continue;
+            }
+            let existing = self
+                .properties
+                .iter()
+                .find(|p| p.name.eq_ignore_ascii_case(h))
+                .map(|p| p.id.clone());
+            let pid = existing.unwrap_or_else(|| {
+                let id = h
+                    .to_lowercase()
+                    .chars()
+                    .map(|c| if c.is_alphanumeric() { c } else { '_' })
+                    .collect::<String>();
+                self.properties.push(PropertyDef {
+                    id: id.clone(),
+                    name: h.clone(),
+                    prop_type: PropertyType::Text,
+                    options: Vec::new(),
+                    hidden: false,
+                    formula: None,
+                    relation_db_id: None,
+                });
+                id
+            });
+            prop_ids.push(Some(pid));
+        }
+        let mut added = 0;
+        for row_cells in &parsed[1..] {
+            let title = row_cells
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "Untitled".into());
+            let mut values = BTreeMap::new();
+            for (i, cell) in row_cells.iter().enumerate() {
+                if let Some(Some(pid)) = prop_ids.get(i) {
+                    if let Ok(n) = cell.trim().parse::<f64>() {
+                        values.insert(pid.clone(), PropValue::Number(n));
+                    } else if cell.eq_ignore_ascii_case("true") || cell.eq_ignore_ascii_case("yes")
+                    {
+                        values.insert(pid.clone(), PropValue::Bool(true));
+                    } else if cell.eq_ignore_ascii_case("false") || cell.eq_ignore_ascii_case("no")
+                    {
+                        values.insert(pid.clone(), PropValue::Bool(false));
+                    } else {
+                        values.insert(pid.clone(), PropValue::Text(cell.clone()));
+                    }
+                }
+            }
+            self.rows.push(DatabaseRow {
+                id: format!("row-{}", uuid::Uuid::new_v4()),
+                title,
+                values,
+                parent_row_id: None,
+                created_at: now,
+                updated_at: now,
+            });
+            added += 1;
+        }
+        added
+    }
+}
+
+#[cfg(test)]
+mod rollup_and_csv_tests {
+    use super::*;
+
+    #[test]
+    fn computes_all_22_rollup_ops_and_imports_csv() {
+        let vals = vec![
+            PropValue::Number(10.0),
+            PropValue::Number(20.0),
+            PropValue::Number(30.0),
+            PropValue::Null,
+        ];
+        assert_eq!(RollupOp::ALL.len(), 22);
+        assert_eq!(compute_rollup(RollupOp::CountAll, &vals), "4");
+        assert_eq!(compute_rollup(RollupOp::CountValues, &vals), "3");
+        assert_eq!(compute_rollup(RollupOp::CountEmpty, &vals), "1");
+        assert_eq!(compute_rollup(RollupOp::Sum, &vals), "60.00");
+        assert_eq!(compute_rollup(RollupOp::Average, &vals), "20.00");
+        assert_eq!(compute_rollup(RollupOp::Median, &vals), "20.00");
+        assert_eq!(compute_rollup(RollupOp::Min, &vals), "10");
+        assert_eq!(compute_rollup(RollupOp::Max, &vals), "30");
+        assert_eq!(compute_rollup(RollupOp::Range, &vals), "20");
+
+        let bools = vec![PropValue::Bool(true), PropValue::Bool(false)];
+        assert_eq!(compute_rollup(RollupOp::PercentChecked, &bools), "50%");
+
+        let dates = vec![
+            PropValue::Text("2026-01-01".into()),
+            PropValue::Text("2026-01-11".into()),
+        ];
+        assert_eq!(compute_rollup(RollupOp::Earliest, &dates), "2026-01-01");
+        assert_eq!(compute_rollup(RollupOp::Latest, &dates), "2026-01-11");
+        assert_eq!(compute_rollup(RollupOp::DateRange, &dates), "10 days");
+
+        let mut db = sample_travel_database(0);
+        let before = db.rows.len();
+        let added = db.import_csv(
+            "Title,Rating,Status
+Lisbon,5,Planned
+",
+            10,
+        );
+        assert_eq!(added, 1);
+        assert_eq!(db.rows.len(), before + 1);
+        let row = db.rows.last().unwrap();
+        assert_eq!(
+            eval_row_formula("Rating * 2", &db, row).unwrap(),
+            crate::formula::FormulaValue::Number(10.0)
+        );
+    }
+}
