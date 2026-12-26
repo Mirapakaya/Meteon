@@ -132,3 +132,99 @@ pub fn schedule_local_reminder(title: &str, due_at: i64) -> bool {
         false
     }
 }
+
+/// Query the Android system night mode (`UI_MODE_NIGHT_MASK & UI_MODE_NIGHT_YES`) via JNI.
+/// Falls back to `true` on host test runs where no Android Context exists.
+pub fn system_is_dark() -> bool {
+    #[cfg(target_os = "android")]
+    {
+        if let Some(dark) = android_is_night_mode() {
+            return dark;
+        }
+    }
+    true
+}
+
+/// Query the Android user's configured font scale (`Configuration.fontScale`) via JNI.
+#[allow(dead_code)]
+pub fn system_font_scale() -> f32 {
+    #[cfg(target_os = "android")]
+    {
+        if let Some(scale) = android_font_scale() {
+            return scale.clamp(0.85, 2.0);
+        }
+    }
+    1.0
+}
+
+#[cfg(target_os = "android")]
+fn android_is_night_mode() -> Option<bool> {
+    let ctx = ndk_context::android_context();
+    let vm_ptr = ctx.vm();
+    let obj_ptr = ctx.context();
+    if vm_ptr.is_null() || obj_ptr.is_null() {
+        return None;
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr.cast()) }.ok()?;
+    let mut env = vm.attach_current_thread().ok()?;
+    let context = unsafe { jni::objects::JObject::from_raw(obj_ptr.cast()) };
+    let res = env
+        .call_method(
+            &context,
+            "getResources",
+            "()Landroid/content/res/Resources;",
+            &[],
+        )
+        .ok()?
+        .l()
+        .ok()?;
+    let cfg = env
+        .call_method(
+            &res,
+            "getConfiguration",
+            "()Landroid/content/res/Configuration;",
+            &[],
+        )
+        .ok()?
+        .l()
+        .ok()?;
+    let ui_mode = env.get_field(&cfg, "uiMode", "I").ok()?.i().ok()?;
+    std::mem::forget(context);
+    Some((ui_mode & 0x30) == 0x20)
+}
+
+#[cfg(target_os = "android")]
+fn android_font_scale() -> Option<f32> {
+    let ctx = ndk_context::android_context();
+    let vm_ptr = ctx.vm();
+    let obj_ptr = ctx.context();
+    if vm_ptr.is_null() || obj_ptr.is_null() {
+        return None;
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr.cast()) }.ok()?;
+    let mut env = vm.attach_current_thread().ok()?;
+    let context = unsafe { jni::objects::JObject::from_raw(obj_ptr.cast()) };
+    let res = env
+        .call_method(
+            &context,
+            "getResources",
+            "()Landroid/content/res/Resources;",
+            &[],
+        )
+        .ok()?
+        .l()
+        .ok()?;
+    let cfg = env
+        .call_method(
+            &res,
+            "getConfiguration",
+            "()Landroid/content/res/Configuration;",
+            &[],
+        )
+        .ok()?
+        .l()
+        .ok()?;
+    let scale = env.get_field(&cfg, "fontScale", "F").ok()?.f().ok()?;
+    std::mem::forget(context);
+    Some(scale)
+}

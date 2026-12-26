@@ -6,6 +6,7 @@ use crate::{
 use meteon_core::{
     LocalComment,
     editor::{Block, BlockKind, filter_slash_commands},
+    rich_text::{MarkKind, RichBlock},
 };
 use tessera_components::{
     alignment::{CrossAxisAlignment, MainAxisAlignment},
@@ -63,6 +64,7 @@ pub fn page_screen(app: State<AppState>, page_id: String, palette: Palette) {
         .modifier(Modifier::new().fill_max_size())
         .children(move || {
             let pid_hdr = pid_hdr.clone();
+            let pid_fmt = pid_body.clone();
             let pid_body = pid_body.clone();
             let pid_sheet = pid_sheet.clone();
             let pid_item = pid_item.clone();
@@ -133,6 +135,43 @@ pub fn page_screen(app: State<AppState>, page_id: String, palette: Palette) {
                                         }
                                     });
                                 });
+                        });
+                })
+                .item(move || {
+                    let p_fmt = pid_fmt.clone();
+                    row()
+                        .modifier(Modifier::new().fill_max_width())
+                        .children(move || {
+                            for (lbl, mk) in [
+                                ("B", MarkKind::Bold),
+                                ("I", MarkKind::Italic),
+                                ("U", MarkKind::Underline),
+                                ("S", MarkKind::Strikethrough),
+                                ("</>", MarkKind::Code),
+                            ] {
+                                let p_mk = p_fmt.clone();
+                                action_pill(lbl.to_string(), false, palette).on_click(move || {
+                                    app.with_mut(|s| {
+                                        let idx = s.focused_block_index.unwrap_or(0);
+                                        if let Some(doc) = s.docs.get_mut(&p_mk)
+                                            && let Some(blk) = doc.blocks.get_mut(idx)
+                                        {
+                                            let mut rb = RichBlock::new(blk.kind, blk.text.clone());
+                                            let len = rb.char_len();
+                                            rb.toggle_mark_in_range(0, len, mk);
+                                            blk.text = rb.to_markdown_inline();
+                                        }
+                                        s.persist_page(&p_mk);
+                                    });
+                                });
+                                spacer().modifier(Modifier::new().width(SPACE_XS));
+                            }
+                            let p_snap = p_fmt.clone();
+                            action_pill("Snapshot".to_string(), false, palette).on_click(
+                                move || {
+                                    app.with_mut(|s| s.save_page_snapshot(&p_snap));
+                                },
+                            );
                         });
                 })
                 .item(move || {

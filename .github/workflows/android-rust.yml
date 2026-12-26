@@ -61,3 +61,47 @@ jobs:
         with:
           name: meteon-android-arm64-apk
           path: gen/android/app/build/outputs/apk/**/*.apk
+
+  emulator-smoke:
+    name: Emulator Smoke Test (x86_64)
+    needs: verify
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Android SDK packages & NDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMGR="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMGR" --licenses >/dev/null || true
+          "$SDKMGR" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-tessera --locked
+      - name: Build x86_64 debug APK
+        run: cargo tessera android build --arch x86_64 --format apk
+      - name: Boot emulator, install, launch & screenshot
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            APK="$(find gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)"
+            adb install -r "$APK"
+            adb shell am start -n org.phireox.meteon/com.tessera.TesseraGameActivity
+            sleep 6
+            adb exec-out screencap -p > emulator-launch.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-screenshots
+          path: emulator-launch.png
