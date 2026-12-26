@@ -28,7 +28,7 @@ pub fn section_header(
                 .fill_max_width()
                 .padding_symmetric(EDGE, SPACE_8),
         )
-        .main_axis_alignment(MainAxisAlignment::SpaceBetween)
+        .main_axis_alignment(MainAxisAlignment::Start)
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .children(move || {
             let label = label.clone();
@@ -63,6 +63,7 @@ pub fn section_header(
                     });
             });
 
+            spacer().modifier(Modifier::new().weight(1.0));
             if let Some(cb) = on_more {
                 surface()
                     .modifier(Modifier::new().size(Dp(32.0), Dp(32.0)))
