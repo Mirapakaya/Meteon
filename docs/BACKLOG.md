@@ -1,35 +1,42 @@
-# Meteon 4.0 Backlog
+# Meteon 4.0 — Backlog
 
-Allowed statuses: `Not started`, `In progress`, `Implemented (untested on device)`, `Verified on emulator`, `Verified on phone`.
+## Foundation & Build
+- [x] Pure Rust + Tessera 4.0 Android app (`org.phireox.meteon`), zero React/TS/WebView/M3 widgets
+- [x] All `src/components/` helpers converted to `#[tessera]` (`cargo tessera check` 0 warnings)
+- [x] 139 vendored Lucide SVGs + `icon_for_emoji()` fallback
+- [x] 8 bundled OFL fonts registered via `tessera_components::fonts::Fonts` (`Inter`, `Source Serif 4`, `JetBrains Mono`)
+- [x] `ThemeMode::System` default + safe `system_is_dark()` fallback (`false`)
+- [x] Safe `Shape::Ellipse` / `h/2` pill radii, hidden scrollbars, left-aligned section headers
+- [x] CI `verify` + `android-apk` + API 35 `lavapipe` `emulator-smoke` green (run `51970098705`)
+- [ ] Copy production keystore secrets (`ANDROID_KEYSTORE*`) from `Mirapakaya/Meteon-3.0.0`
+- [ ] Live dynamic `uiMode` dark-mode switch refresh without relaunch
 
-## Section 5 — Immediate Fixes
-- [x] `android:allowBackup="false"` & `data_extraction_rules.xml` — Implemented (untested on device)
-- [x] `ThemeMode::System` reads Android night mode via JNI + matching window backgrounds — Implemented (untested on device)
-- [x] System font-scale query (`system_font_scale()` + `sp()`) — Implemented (untested on device)
-- [x] Motion & easing module (`src/motion.rs`, honors reduced motion) — Implemented (untested on device)
-- [~] Connect `RichDoc` inline marks toolbar in `page.rs` — In progress (toolbar connected; unified multi-block canvas surface pending)
-- [x] System back handler closes sheets/drawer/nav stack before exit — Implemented (untested on device)
-- [x] Non-blocking async AI worker (`src/ai_worker.rs`) with cancel — Implemented (untested on device)
-- [~] Export & backup outside app-private storage (JSON/HTML/ICS done; SAF picker JNI pending) — In progress
+## Screens (Visually Verified on Emulator API 35)
+- [x] S06 Home (Light) — `docs/visual/s06-home-light.png`
+- [x] S07 New menu popover — `docs/visual/s07-new-menu.png`
+- [x] S08 Workspace menu popover — `docs/visual/s08-workspace-menu.png`
+- [x] S09 Search — `docs/visual/s09-search.png`
+- [x] S10 Search filters sheet — `docs/visual/s10-search-filters.png`
+- [x] S11 Page editor (Light) — `docs/visual/s11-page.png`
+- [x] S20 Page actions sheet (OFL font preview) — `docs/visual/s20-page-actions.png`
+- [x] S40 Assistant (off by default) — `docs/visual/s40-assistant.png`
+- [x] S43 Inbox — `docs/visual/s43-inbox.png`
+- [x] S44 Settings (Light & Dark) — `docs/visual/s44-settings-light.png`, `docs/visual/s44-settings-dark.png`
+- [ ] S01 Splash (capture before async Home mount)
+- [ ] S02–S05 Onboarding screens
+- [ ] S06 Home (Dark) — post-alignment capture
+- [ ] S13 Block menu grid (fix emulator tap coordinate)
+- [ ] S21–S28 Remaining page sheets (Icon, Cover, Move, Export, History, Comments, Templates)
+- [ ] S29–S39 Databases (Table, Board, Calendar, Gallery, Layout picker, View settings, Row peek)
+- [ ] S49 Tasks, Calendar, Journal, Canvas, Graph, Flashcards, Files/Archive/Trash, Quick Capture
+- [ ] Component Gallery screenshot verification
 
-## Section 6 — Design System
-- [x] Light/dark measured tokens (`#FAF8F6`/`#1F1F1F`, `#2783DE`/`#3C8FE0`, `#E56458`) — Implemented (untested on device)
-- [ ] Bundle Inter, Serif, and Mono fonts + Lucide-style line icon set — Not started
-- [ ] Shared component library (`sheet`, `grouped_list`, `segmented_control`, `toast with Undo`, `skeletons`) — In progress
-
-## Section 8 & 9 — Core Screens & Features
-- [~] Home (pills, Recents, Favorites, Private tree, starter opt-in) — Implemented (untested on device)
-- [~] Search (offline fuzzy/phrase/tags/exclusions) — Implemented (untested on device)
-- [~] Page Editor (block CRUD, slash sheet, inline B/I/U/S/Code, snapshot) — In progress
-- [ ] Full unified rich-text editing surface with multi-block selection & drag handles — Not started
-- [~] Databases: 19 property types, 22 rollups, formulas, nested AND/OR filters, automations, CSV import/export, 11 distinct layouts — Implemented (untested on device)
-- [~] Tasks, recurrence, Calendar 42-cell month grid (`< >`), ICS export — Implemented (untested on device)
-- [~] Journal & Inbox (local only) — Implemented (untested on device)
-- [~] 19 Offline templates (zero meetings) — Implemented (untested on device)
-- [~] Tags, Graph, Mind map, Flashcards SM-2 — Implemented (untested on device)
-- [~] Canvas (pan/zoom, nodes, stroke undo/redo) — In progress (freehand GPU touch drawing pending)
-- [ ] PDF binary viewer + annotation UI (`pdf_notes.rs` sidecar done) — In progress
-- [ ] Android JNI: SAF picker, Photo Picker, Keystore, AlarmManager, Share Intent, Widgets — Not started
-- [ ] Full 634-frame visual review (29 / 634 visually inspected; 605 remaining) — In progress
-- [ ] Android emulator CI smoke run & screenshots (`emulator-smoke`) — In progress
-- [ ] Release signing with owner's GitHub Secrets & upgrade test — Not started
+## Visual Polish & Platform Features
+- [ ] Increase `list_row` height when `subtitle` is present (`s43-inbox.png` spacing)
+- [ ] Refine `s11-page.png` cover icon placement & `KeyboardToolbar` trailing button padding
+- [ ] Unified single-document rich-text editor with selection handles & drag-to-reorder blocks
+- [ ] Database filter/sort/property/automation builder UIs
+- [ ] Android JNI bridges: SAF file picker, Photo Picker, Keystore, AlarmManager, Share Intent, Widgets
+- [ ] `hayro` PDF viewer evaluation
+- [ ] Physical Android device testing (gestures, IME, Unicode/Indic, predictive back, rotation)
+- [ ] TalkBack / AccessKit accessibility verification
