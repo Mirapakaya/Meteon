@@ -21,36 +21,37 @@ pub struct Palette {
 }
 
 impl Palette {
+    // Precomputed linear sRGB values (Tessera `Color` stores linear RGBA, not sRGB-encoded bytes).
     pub const LIGHT: Palette = Palette {
         is_dark: false,
-        bg: Color::from_rgb_u8(0xFA, 0xF8, 0xF6),
-        sidebar: Color::from_rgb_u8(0xFF, 0xFF, 0xFF),
-        surface: Color::from_rgb_u8(0xF0, 0xEE, 0xED),
-        elevated: Color::from_rgb_u8(0xFF, 0xFF, 0xFF),
-        text: Color::from_rgb_u8(0x2C, 0x2C, 0x2B),
-        text_muted: Color::from_rgb_u8(0x7D, 0x7A, 0x75),
-        border: Color::from_rgb_u8(0xE9, 0xE7, 0xE4),
-        accent: Color::from_rgb_u8(0x27, 0x83, 0xDE),
-        danger: Color::from_rgb_u8(0xE5, 0x64, 0x58),
-        success: Color::from_rgb_u8(0x44, 0x83, 0x61),
-        warning: Color::from_rgb_u8(0xD9, 0x73, 0x0D),
-        hover: Color::from_rgba_u8(44, 44, 43, 16),
+        bg: Color::new(0.95597, 0.93869, 0.92158, 1.0),
+        sidebar: Color::new(1.00000, 1.00000, 1.00000, 1.0),
+        surface: Color::new(0.87137, 0.85499, 0.84687, 1.0),
+        elevated: Color::new(1.00000, 1.00000, 1.00000, 1.0),
+        text: Color::new(0.02519, 0.02519, 0.02416, 1.0),
+        text_muted: Color::new(0.20508, 0.19462, 0.17789, 1.0),
+        border: Color::new(0.81485, 0.79910, 0.77582, 1.0),
+        accent: Color::new(0.02029, 0.22697, 0.73046, 1.0),
+        danger: Color::new(0.78354, 0.12744, 0.09759, 1.0),
+        success: Color::new(0.05781, 0.22697, 0.11954, 1.0),
+        warning: Color::new(0.69387, 0.17144, 0.00402, 1.0),
+        hover: Color::new(0.02519, 0.02519, 0.02416, 0.06),
     };
 
     pub const DARK: Palette = Palette {
         is_dark: true,
-        bg: Color::from_rgb_u8(0x1F, 0x1F, 0x1F),
-        sidebar: Color::from_rgb_u8(0x1A, 0x1A, 0x1A),
-        surface: Color::from_rgb_u8(0x2C, 0x2C, 0x2C),
-        elevated: Color::from_rgb_u8(0x2C, 0x2C, 0x2C),
-        text: Color::from_rgb_u8(0xE8, 0xE8, 0xE6),
-        text_muted: Color::from_rgb_u8(0x9B, 0x9A, 0x97),
-        border: Color::from_rgb_u8(0x36, 0x36, 0x36),
-        accent: Color::from_rgb_u8(0x3C, 0x8F, 0xE0),
-        danger: Color::from_rgb_u8(0xE5, 0x64, 0x58),
-        success: Color::from_rgb_u8(0x5D, 0xA4, 0x7C),
-        warning: Color::from_rgb_u8(0xE6, 0x91, 0x38),
-        hover: Color::from_rgba_u8(255, 255, 255, 18),
+        bg: Color::new(0.01370, 0.01370, 0.01370, 1.0),
+        sidebar: Color::new(0.01033, 0.01033, 0.01033, 1.0),
+        surface: Color::new(0.02519, 0.02519, 0.02519, 1.0),
+        elevated: Color::new(0.02519, 0.02519, 0.02519, 1.0),
+        text: Color::new(0.80695, 0.80695, 0.79130, 1.0),
+        text_muted: Color::new(0.32778, 0.32314, 0.30947, 1.0),
+        border: Color::new(0.03689, 0.03689, 0.03689, 1.0),
+        accent: Color::new(0.04519, 0.27468, 0.74540, 1.0),
+        danger: Color::new(0.78354, 0.12744, 0.09759, 1.0),
+        success: Color::new(0.10946, 0.37124, 0.20156, 1.0),
+        warning: Color::new(0.79130, 0.28315, 0.03955, 1.0),
+        hover: Color::new(1.00000, 1.00000, 1.00000, 0.07),
     };
 
     /// Resolve Light/Dark, actually querying Android system night mode for `ThemeMode::System`.

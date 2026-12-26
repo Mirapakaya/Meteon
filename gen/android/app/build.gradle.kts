@@ -60,3 +60,11 @@ dependencies {
 
 // Plugin module dependencies, maintained by cargo-tessera.
 apply(from = rootProject.file("tessera.build.gradle.kts"))
+
+// Ensure Tessera syncs Material SVG icon assets before Android packages them.
+afterEvaluate {
+    tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+        val buildName = it.name.removePrefix("merge").removeSuffix("Assets")
+        tasks.findByName("rustBuild$buildName")?.let { rustTask -> dependsOn(rustTask) }
+    }
+}

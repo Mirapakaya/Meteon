@@ -52,17 +52,24 @@ fn nav_pill(label: String, active: bool, palette: Palette, on_click: Option<Call
 
 #[tessera]
 fn drawer_entry(label: String, palette: Palette, on_click: Option<Callback>) {
-    button()
-        .variant(ButtonVariant::Text)
-        .modifier(Modifier::new().fill_max_width())
-        .content_color(palette.text)
+    surface()
+        .modifier(Modifier::new().fill_max_width().height(ROW_HEIGHT))
+        .style(SurfaceStyle::Filled {
+            color: tessera_ui::Color::TRANSPARENT,
+        })
+        .shape(Shape::rounded_rectangle(RADIUS_SM))
+        .content_alignment(Alignment::CenterStart)
         .on_click(move || {
             if let Some(c) = on_click {
                 c.call();
             }
         })
         .child(move || {
-            text(label.clone()).size(TEXT_UI).color(palette.text);
+            text(label.clone())
+                .size(TEXT_UI)
+                .color(palette.text)
+                .single_line(true)
+                .modifier(Modifier::new().padding_symmetric(SPACE_SM, Dp(0.0)));
         });
 }
 

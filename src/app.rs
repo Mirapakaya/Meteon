@@ -65,17 +65,17 @@ pub fn app() {
             let toast = state.with(|s| s.toast.clone());
 
             surface()
-                .modifier(
-                    Modifier::new()
-                        .fill_max_size()
-                        .window_insets_padding(WindowInsets::SafeDrawing),
-                )
+                .modifier(Modifier::new().fill_max_size())
                 .style(SurfaceStyle::Filled { color: palette.bg })
                 .child(move || {
                     let route = route.clone();
                     let toast = toast.clone();
                     boxed()
-                        .modifier(Modifier::new().fill_max_size())
+                        .modifier(
+                            Modifier::new()
+                                .fill_max_size()
+                                .window_insets_padding(WindowInsets::SafeDrawing),
+                        )
                         .children(move || {
                             let route = route.clone();
                             column().modifier(Modifier::new().fill_max_size()).children(
@@ -169,27 +169,29 @@ pub fn app() {
                                 });
 
                             if let Some(msg) = toast.clone() {
-                                surface()
-                                    .modifier(
-                                        Modifier::new()
-                                            .align(Alignment::BottomCenter)
-                                            .padding_all(SPACE_LG),
-                                    )
-                                    .style(SurfaceStyle::Filled {
-                                        color: palette.elevated,
-                                    })
-                                    .shape(Shape::rounded_rectangle(RADIUS_MD))
-                                    .on_click(move || {
-                                        state.with_mut(|s| s.toast = None);
-                                    })
-                                    .child(move || {
-                                        text(msg.clone())
-                                            .size(TEXT_SMALL)
-                                            .color(palette.text)
-                                            .modifier(
-                                                Modifier::new()
-                                                    .padding_symmetric(SPACE_LG, SPACE_SM),
-                                            );
+                                column()
+                                    .modifier(Modifier::new().align(Alignment::BottomCenter))
+                                    .children(move || {
+                                        let msg = msg.clone();
+                                        surface()
+                                            .style(SurfaceStyle::Filled {
+                                                color: palette.elevated,
+                                            })
+                                            .shape(Shape::rounded_rectangle(RADIUS_MD))
+                                            .on_click(move || {
+                                                state.with_mut(|s| s.toast = None);
+                                            })
+                                            .child(move || {
+                                                text(msg.clone())
+                                                    .size(TEXT_SMALL)
+                                                    .color(palette.text)
+                                                    .modifier(
+                                                        Modifier::new()
+                                                            .padding_symmetric(SPACE_LG, SPACE_SM),
+                                                    );
+                                            });
+                                        tessera_components::spacer::spacer()
+                                            .modifier(Modifier::new().height(tessera_ui::Dp(84.0)));
                                     });
                             }
 

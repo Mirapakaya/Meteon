@@ -87,6 +87,7 @@ jobs:
             rm -f /tmp/debug.keystore
             echo "SIGN_MODE=debug-signed-alpha" >> "$GITHUB_ENV"
           fi
+          echo "Bundled Tessera assets count: $(unzip -l dist/Meteon_4.0.0-alpha.1_arm64.apk | grep -c 'assets/tessera/' || true)"
           apksigner verify --print-certs dist/Meteon_4.0.0-alpha.1_arm64.apk
           (cd dist && sha256sum Meteon_4.0.0-alpha.1_arm64.apk > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
@@ -169,6 +170,9 @@ jobs:
           adb logcat -c || true
           adb logcat -b all -c || true
           # Dismiss any setup wizard overlay before launching
+          echo "Debug APK Tessera assets count: $(unzip -l "${APK}" | grep -c 'assets/tessera/' || true)"
+          unzip -l "${APK}" | grep 'assets/tessera/' | head -n 10 || true
+          adb shell cmd uimode night yes || true
           adb shell input keyevent 3; sleep 1
           adb logcat -v time > emulator-logcat-live.txt 2>&1 &
           LOG_PID=$!
@@ -186,18 +190,18 @@ jobs:
 
           # Only tap through app screens if Meteon is actually focused
           if grep -q "org.phireox.meteon" emulator-focus.txt; then
-            adb shell input tap 95 190; sleep 1.5; shot 03-drawer
+            adb shell input tap 82 211; sleep 1.5; shot 03-drawer
             adb shell input keyevent 4; sleep 1.0
-            adb shell input tap 295 190; sleep 1.5; shot 04-tasks
-            adb shell input tap 475 190; sleep 1.5; shot 05-journal
-            adb shell input tap 655 190; sleep 1.5; shot 06-inbox
-            adb shell input tap 995 190; sleep 1.5; shot 07-settings
+            adb shell input tap 390 211; sleep 1.5; shot 04-tasks
+            adb shell input tap 560 211; sleep 1.5; shot 05-journal
+            adb shell input tap 745 211; sleep 1.5; shot 06-inbox
+            adb shell input tap 985 211; sleep 1.5; shot 07-settings
             adb shell input keyevent 4; sleep 1.0
-            adb shell input tap 115 2230; sleep 1.5; shot 08-search
+            adb shell input tap 115 2240; sleep 1.5; shot 08-search
             adb shell input keyevent 4; sleep 1.0
-            adb shell input tap 540 2230; sleep 1.5; shot 09-assistant
+            adb shell input tap 540 2240; sleep 1.5; shot 09-assistant
             adb shell input keyevent 4; sleep 1.0
-            adb shell input tap 965 2230; sleep 1.5; shot 10-editor
+            adb shell input tap 965 2240; sleep 1.5; shot 10-editor
           else
             echo "WARNING: org.phireox.meteon is NOT focused; skipping taps"
           fi

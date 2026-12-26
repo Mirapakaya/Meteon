@@ -5,7 +5,7 @@ use crate::{
 };
 use meteon_core::{Route, SettingsTab, assistant::AiProvider};
 use tessera_components::{
-    alignment::{CrossAxisAlignment, MainAxisAlignment},
+    alignment::{Alignment, CrossAxisAlignment, MainAxisAlignment},
     boxed::boxed,
     column::column,
     md3::lazy_list::lazy_row,
@@ -54,7 +54,12 @@ pub fn assistant_sheet(app: State<AppState>, palette: Palette) {
                 .on_click(move || app.with_mut(|s| s.assistant_open = false));
 
             surface()
-                .modifier(Modifier::new().fill_max_width().padding_all(SPACE_LG))
+                .modifier(
+                    Modifier::new()
+                        .fill_max_width()
+                        .align(Alignment::BottomCenter)
+                        .padding_all(SPACE_MD),
+                )
                 .style(SurfaceStyle::Filled {
                     color: palette.elevated,
                 })
@@ -64,7 +69,7 @@ pub fn assistant_sheet(app: State<AppState>, palette: Palette) {
                     let consent = consent.clone();
                     let messages = messages.clone();
                     column()
-                        .modifier(Modifier::new().fill_max_width())
+                        .modifier(Modifier::new().fill_max_width().padding_all(SPACE_LG))
                         .children(move || {
                             let draft = draft.clone();
                             let consent = consent.clone();

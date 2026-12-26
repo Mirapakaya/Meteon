@@ -167,7 +167,7 @@ pub fn page_screen(app: State<AppState>, page_id: String, palette: Palette) {
                                 spacer().modifier(Modifier::new().width(SPACE_XS));
                             }
                             let p_snap = p_fmt.clone();
-                            action_pill("Snapshot".to_string(), false, palette).on_click(
+                            action_pill("Snap".to_string(), false, palette).on_click(
                                 move || {
                                     app.with_mut(|s| s.save_page_snapshot(&p_snap));
                                 },
