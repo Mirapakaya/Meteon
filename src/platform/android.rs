@@ -174,9 +174,8 @@ fn with_android_env<T>(
     let mut env = vm.attach_current_thread().ok()?;
     let res = env.with_local_frame(16, |env| {
         // Do not drop the global context reference owned by ndk_context.
-        let context = std::mem::ManuallyDrop::new(unsafe {
-            jni::objects::JObject::from_raw(obj_ptr.cast())
-        });
+        let context =
+            std::mem::ManuallyDrop::new(unsafe { jni::objects::JObject::from_raw(obj_ptr.cast()) });
         f(env, &context)
     });
     if env.exception_check().unwrap_or(false) {
