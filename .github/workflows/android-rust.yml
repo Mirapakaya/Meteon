@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [android-rust-rewrite]
   workflow_dispatch:
+    inputs:
+      skip_apk:
+        description: "Skip ARM64 release APK build (emulator screenshots only)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -33,6 +39,7 @@ jobs:
   android-apk:
     name: Android APK (arm64)
     needs: verify
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_apk == true) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -134,16 +141,67 @@ jobs:
       - run: cargo install cargo-tessera --locked
       - name: Build x86_64 debug APK
         run: cargo tessera android build --arch x86_64 --format apk
-      - name: Boot emulator, install, launch & screenshot
+      - name: Write emulator screenshot script
+        run: |
+          cat << 'SCRIPT' > /tmp/emu_capture.sh
+          #!/usr/bin/env bash
+          set -u
+          shot() {
+            local name="$1"
+            adb shell screencap -p "/sdcard/${name}.png" && adb pull "/sdcard/${name}.png" "emulator-${name}.png" && adb shell rm -f "/sdcard/${name}.png" || echo "SHOT FAILED: ${name}"
+          }
+          dump_log() {
+            adb logcat -d -t 500 > emulator-logcat.txt 2>&1 || true
+          }
+          trap dump_log EXIT
+
+          APK=$(find gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          echo "APK=${APK}"
+          test -n "${APK}" || exit 1
+          adb shell wm size > emulator-display.txt 2>&1 || true
+          adb shell wm density >> emulator-display.txt 2>&1 || true
+          adb shell dumpsys window displays | head -n 40 >> emulator-display.txt 2>&1 || true
+
+          adb install -r "${APK}" || exit 1
+          adb logcat -c || true
+          adb shell am start -W -n org.phireox.meteon/com.tessera.TesseraGameActivity || true
+          sleep 0.5
+          shot 01-splash
+          sleep 5
+          shot 02-home
+          adb shell pidof org.phireox.meteon > emulator-pid.txt 2>&1 || echo "APP NOT RUNNING" >> emulator-pid.txt
+          cat emulator-pid.txt
+          dump_log
+
+          # Top pill bar (1080x2400 @ 420dpi, safe top ~128px)
+          adb shell input tap 95 190; sleep 1.5; shot 03-drawer
+          adb shell input keyevent 4; sleep 1.0
+          adb shell input tap 295 190; sleep 1.5; shot 04-tasks
+          adb shell input tap 475 190; sleep 1.5; shot 05-journal
+          adb shell input tap 655 190; sleep 1.5; shot 06-inbox
+          adb shell input tap 995 190; sleep 1.5; shot 07-settings
+          adb shell input keyevent 4; sleep 1.0
+
+          # Floating bottom dock
+          adb shell input tap 115 2230; sleep 1.5; shot 08-search
+          adb shell input keyevent 4; sleep 1.0
+          adb shell input tap 540 2230; sleep 1.5; shot 09-assistant
+          adb shell input keyevent 4; sleep 1.0
+          adb shell input tap 965 2230; sleep 1.5; shot 10-editor
+          adb shell input keyevent 4; sleep 1.0
+
+          ls -lh emulator-* || true
+          SCRIPT
+          chmod +x /tmp/emu_capture.sh
+      - name: Boot emulator, install, launch & screenshot (EGL/GLES fallback avoids SwiftShader Vulkan crash)
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
           profile: pixel_6
           target: google_apis
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            sh -c 'set -ex; APK=$(find gen/android/app/build/outputs/apk -name "*.apk" | head -n 1); test -n "$APK"; adb install -r "$APK"; adb shell am start -n org.phireox.meteon/com.tessera.TesseraGameActivity; sleep 2; adb exec-out screencap -p > emulator-01-splash.png; sleep 6; adb exec-out screencap -p > emulator-02-home.png; adb shell input tap 90 2260; sleep 2; adb exec-out screencap -p > emulator-03-search.png; adb shell input keyevent 4; sleep 2; adb shell input tap 990 155; sleep 2; adb exec-out screencap -p > emulator-04-settings.png; adb shell input keyevent 4; sleep 2; adb shell input tap 90 155; sleep 2; adb exec-out screencap -p > emulator-05-drawer.png; adb logcat -d -t 200 > emulator-logcat.txt; ls -lh emulator-*.png emulator-logcat.txt'
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -camera-back none
+          script: bash /tmp/emu_capture.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -151,3 +209,5 @@ jobs:
           path: |
             emulator-*.png
             emulator-logcat.txt
+            emulator-display.txt
+            emulator-pid.txt
