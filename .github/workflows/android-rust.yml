@@ -143,17 +143,11 @@ jobs:
           target: google_apis
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            APK="$(find gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)"
-            adb install -r "$APK"
-            adb shell am start -n org.phireox.meteon/com.tessera.TesseraGameActivity
-            sleep 8
-            adb exec-out screencap -p > emulator-launch.png
-            adb logcat -d -t 120 > emulator-logcat.txt
-            ls -lh emulator-launch.png emulator-logcat.txt
+            sh -c 'set -ex; APK=$(find gen/android/app/build/outputs/apk -name "*.apk" | head -n 1); test -n "$APK"; adb install -r "$APK"; adb shell am start -n org.phireox.meteon/com.tessera.TesseraGameActivity; sleep 2; adb exec-out screencap -p > emulator-01-splash.png; sleep 6; adb exec-out screencap -p > emulator-02-home.png; adb shell input tap 90 2260; sleep 2; adb exec-out screencap -p > emulator-03-search.png; adb shell input keyevent 4; sleep 2; adb shell input tap 990 155; sleep 2; adb exec-out screencap -p > emulator-04-settings.png; adb shell input keyevent 4; sleep 2; adb shell input tap 90 155; sleep 2; adb exec-out screencap -p > emulator-05-drawer.png; adb logcat -d -t 200 > emulator-logcat.txt; ls -lh emulator-*.png emulator-logcat.txt'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: emulator-screenshots
           path: |
-            emulator-launch.png
+            emulator-*.png
             emulator-logcat.txt
