@@ -1,0 +1,796 @@
+use crate::{
+    app_state::AppState,
+    design::tokens::*,
+    ui::{action_pill, card_container, empty_state, grouped_row, section_label},
+};
+use meteon_core::{
+    Route,
+    flashcards::ReviewRating,
+    graph::build_graph,
+    search::search_pages,
+    tasks::CalendarViewMode,
+    templates::{TemplateCategory, builtin_templates},
+};
+use tessera_components::{
+    alignment::{CrossAxisAlignment, MainAxisAlignment},
+    column::column,
+    md3::{
+        button::{ButtonVariant, button},
+        checkbox::checkbox,
+        lazy_list::{lazy_column, lazy_row},
+        text::text,
+        text_field::text_field,
+    },
+    row::row,
+    spacer::spacer,
+};
+use tessera_foundation::modifier::ModifierExt as _;
+use tessera_ui::{Dp, Modifier, State, tessera};
+
+#[tessera]
+pub fn tasks_screen(app: State<AppState>, palette: Palette) {
+    let (tasks, draft) = app.with(|s| (s.tasks.clone(), s.new_task_text.clone()));
+    let _ = lazy_column()
+        .modifier(Modifier::new().fill_max_size())
+        .content_padding(SPACE_LG)
+        .item_spacing(SPACE_MD)
+        .item(move || {
+            row()
+                .modifier(Modifier::new().fill_max_width())
+                .main_axis_alignment(MainAxisAlignment::SpaceBetween)
+                .children(move || {
+                    text("Tasks").size(TEXT_TITLE).color(palette.text);
+                    action_pill("Calendar".to_string(), false, palette)
+                        .on_click(move || app.with_mut(|s| s.navigate(Route::Calendar)));
+                });
+        })
+        .item(move || {
+            let draft = draft.clone();
+            row()
+                .modifier(Modifier::new().fill_max_width())
+                .cross_axis_alignment(CrossAxisAlignment::Center)
+                .children(move || {
+                    text_field()
+                        .outlined()
+                        .modifier(Modifier::new().weight(1.0))
+                        .initial_text(draft.clone())
+                        .placeholder("New task...")
+                        .text_color(palette.text)
+                        .on_change(move |v: String| {
+                            app.with_mut(|s| s.new_task_text = v.clone());
+                            v
+                        });
+                    spacer().modifier(Modifier::new().width(SPACE_SM));
+                    button()
+                        .variant(ButtonVariant::Filled)
+                        .color(palette.accent)
+                        .on_click(move || {
+                            app.with_mut(|s| {
+                                let t = s.new_task_text.clone();
+                                s.add_task(&t);
+                            });
+                        })
+                        .child(|| {
+                            text("Add").size(TEXT_SMALL);
+                        });
+                });
+        })
+        .items(tasks.len(), move |i| {
+            if let Some(task) = tasks.get(i).cloned() {
+                card_container(palette).child(move || {
+                    let tid = task.id.clone();
+                    let title = task.title.clone();
+                    let due = task
+                        .due_date
+                        .clone()
+                        .unwrap_or_else(|| "Unscheduled".into());
+                    let prio = task.priority.label();
+                    let done = task.done;
+                    row()
+                        .modifier(
+                            Modifier::new()
+                                .fill_max_width()
+                                .padding_symmetric(SPACE_MD, SPACE_SM),
+                        )
+                        .cross_axis_alignment(CrossAxisAlignment::Center)
+                        .children(move || {
+                            let tid = tid.clone();
+                            let title = title.clone();
+                            let due = due.clone();
+                            checkbox(done).on_toggle(move |v: bool| {
+                                app.with_mut(|s| {
+                                    if let Some(t) = s.tasks.iter_mut().find(|x| x.id == tid) {
+                                        t.done = v;
+                                    }
+                                });
+                            });
+                            column()
+                                .modifier(Modifier::new().weight(1.0))
+                                .children(move || {
+                                    text(title.clone()).size(TEXT_UI).color(if done {
+                                        palette.text_muted
+                                    } else {
+                                        palette.text
+                                    });
+                                    text(format!("{prio} · Due {due}"))
+                                        .size(TEXT_META)
+                                        .color(palette.text_muted);
+                                });
+                        });
+                });
+            }
+        })
+        .item(move || {
+            spacer().modifier(Modifier::new().height(Dp(84.0)));
+        });
+}
+
+#[tessera]
+pub fn calendar_screen(app: State<AppState>, palette: Palette) {
+    let (mode, tasks) = app.with(|s| (s.calendar_mode, s.tasks.clone()));
+    let _ = lazy_column()
+        .modifier(Modifier::new().fill_max_size())
+        .content_padding(SPACE_LG)
+        .item_spacing(SPACE_MD)
+        .item(move || {
+            text("Calendar").size(TEXT_TITLE).color(palette.text);
+        })
+        .item(move || {
+            row().children(move || {
+                for (m, lbl) in [
+                    (CalendarViewMode::Day, "Day"),
+                    (CalendarViewMode::Week, "Week"),
+                    (CalendarViewMode::Month, "Month"),
+                ] {
+                    action_pill(lbl.to_string(), mode == m, palette)
+                        .on_click(move || app.with_mut(|s| s.calendar_mode = m));
+                    spacer().modifier(Modifier::new().width(SPACE_XS));
+                }
+            });
+        })
+        .item(move || {
+            let tasks = tasks.clone();
+            let count = tasks.len();
+            card_container(palette).child(move || {
+                let tasks = tasks.clone();
+                column()
+                    .modifier(Modifier::new().fill_max_width())
+                    .children(move || {
+                        for (i, t) in tasks.iter().cloned().enumerate() {
+                            if let Some(due) = t.due_date {
+                                grouped_row(t.title, palette)
+                                    .subtitle(due)
+                                    .show_divider(i + 1 < count);
+                            } else {
+                                grouped_row(t.title, palette).show_divider(i + 1 < count);
+                            }
+                        }
+                    });
+            });
+        })
+        .item(move || {
+            spacer().modifier(Modifier::new().height(Dp(84.0)));
+        });
+}
+
+#[tessera]
+pub fn journal_screen(app: State<AppState>, palette: Palette) {
+    let (date, query, entries) = app.with(|s| {
+        let q = s.journal_query.to_lowercase();
+        let list: Vec<(String, String)> = s
+            .pages
+            .iter()
+            .filter(|p| p.daily_date.is_some() && p.is_live())
+            .filter(|p| q.is_empty() || p.title.to_lowercase().contains(&q))
+            .map(|p| (p.id.clone(), p.display_title().to_string()))
+            .collect();
+        (s.journal_date.clone(), s.journal_query.clone(), list)
+    });
+    let _ = lazy_column()
+        .modifier(Modifier::new().fill_max_size())
+        .content_padding(SPACE_LG)
+        .item_spacing(SPACE_MD)
+        .item(move || {
+            text("Journal").size(TEXT_TITLE).color(palette.text);
+        })
+        .item(move || {
+            let query = query.clone();
+            text_field()
+                .outlined()
+                .modifier(Modifier::new().fill_max_width())
+                .initial_text(query)
+                .placeholder("Search journal entries...")
+                .text_color(palette.text)
+                .on_change(move |v: String| {
+                    app.with_mut(|s| s.journal_query = v.clone());
+                    v
+                });
+        })
+        .item(move || {
+            let date = date.clone();
+            button()
+                .variant(ButtonVariant::Filled)
+                .color(palette.accent)
+                .modifier(Modifier::new().fill_max_width())
+                .on_click(move || {
+                    app.with_mut(|s| {
+                        let today = s.journal_date.clone();
+                        if let Some(existing) = s
+                            .pages
+                            .iter()
+                            .find(|p| p.daily_date.as_deref() == Some(today.as_str()))
+                        {
+                            let id = existing.id.clone();
+                            s.navigate(Route::Page(id));
+                        } else {
+                            s.create_page(
+                                &today,
+                                Some("📅"),
+                                meteon_core::editor::BlockDoc::with_empty_paragraph(),
+                            );
+                        }
+                    });
+                })
+                .child(move || {
+                    text(format!("Open today ({date})")).size(TEXT_UI);
+                });
+        })
+        .item(move || {
+            let entries = entries.clone();
+            if entries.is_empty() {
+                empty_state(
+                    "No journal entries".to_string(),
+                    "Start writing today's reflection.".to_string(),
+                    palette,
+                );
+            } else {
+                let count = entries.len();
+                card_container(palette).child(move || {
+                    let entries = entries.clone();
+                    column()
+                        .modifier(Modifier::new().fill_max_width())
+                        .children(move || {
+                            for (i, (id, title)) in entries.iter().cloned().enumerate() {
+                                grouped_row(title, palette)
+                                    .subtitle("Daily note".to_string())
+                                    .show_divider(i + 1 < count)
+                                    .on_click(move || {
+                                        app.with_mut(|s| s.navigate(Route::Page(id.clone())))
+                                    });
+                            }
+                        });
+                });
+            }
+        })
+        .item(move || {
+            spacer().modifier(Modifier::new().height(Dp(84.0)));
+        });
+}
+
+#[tessera]
+pub fn inbox_screen(app: State<AppState>, palette: Palette) {
+    let items = app.with(|s| {
+        s.notifications
+            .iter()
+            .filter(|n| !n.archived)
+            .cloned()
+            .collect::<Vec<_>>()
+    });
+    let _ = lazy_column()
+        .modifier(Modifier::new().fill_max_size())
+        .content_padding(SPACE_LG)
+        .item_spacing(SPACE_MD)
+        .item(move || {
+            row()
+                .modifier(Modifier::new().fill_max_width())
+                .main_axis_alignment(MainAxisAlignment::SpaceBetween)
+                .children(move || {
+                    text("Inbox").size(TEXT_TITLE).color(palette.text);
+                    action_pill("Mark all read".to_string(), false, palette).on_click(move || {
+                        app.with_mut(|s| {
+                            for n in &mut s.notifications {
+                                n.read = true;
+                            }
+                        });
+                    });
+                });
+        })
+        .item(move || {
+            let items = items.clone();
+            if items.is_empty() {
+                empty_state(
+                    "All caught up".to_string(),
+                    "Local reminders appear here.".to_string(),
+                    palette,
+                );
+            } else {
+                let count = items.len();
+                card_container(palette).child(move || {
+                    let items = items.clone();
+                    column()
+                        .modifier(Modifier::new().fill_max_width())
+                        .children(move || {
+                            for (i, n) in items.iter().cloned().enumerate() {
+                                let target = n.page_id.clone();
+                                grouped_row(n.title, palette)
+                                    .subtitle(n.body)
+                                    .show_divider(i + 1 < count)
+                                    .on_click(move || {
+                                        if let Some(pid) = target.clone() {
+                                            app.with_mut(|s| s.navigate(Route::Page(pid)));
+                                        }
+                                    });
+                            }
+                        });
+                });
+            }
+        })
+        .item(move || {
+            spacer().modifier(Modifier::new().height(Dp(84.0)));
+        });
+}
+
+#[tessera]
+pub fn templates_screen(app: State<AppState>, palette: Palette) {
+    let (query, cat, list, preview_id) = app.with(|s| {
+        (
+            s.template_query.clone(),
+            s.template_category,
+            s.filtered_templates(),
+            s.preview_template_id,
+        )
+    });
+    let _ = lazy_column()
+        .modifier(Modifier::new().fill_max_size())
+        .content_padding(SPACE_LG)
+        .item_spacing(SPACE_MD)
+        .item(move || {
+            text("Templates").size(TEXT_TITLE).color(palette.text);
+        })
+        .item(move || {
+            let query = query.clone();
+            text_field()
+                .outlined()
+                .modifier(Modifier::new().fill_max_width())
+                .initial_text(query)
+                .placeholder("Search 19 offline templates...")
+                .text_color(palette.text)
+                .on_change(move |v: String| {
+                    app.with_mut(|s| s.template_query = v.clone());
+                    v
+                });
+        })
+        .item(move || {
+            let all = TemplateCategory::ALL;
+            let _ = lazy_row()
+                .modifier(Modifier::new().fill_max_width())
+                .item_spacing(SPACE_XS)
+                .item(move || {
+                    action_pill("All".to_string(), cat.is_none(), palette)
+                        .on_click(move || app.with_mut(|s| s.template_category = None))
+                })
+                .items(all.len(), move |i| {
+                    let c = all[i];
+                    action_pill(c.label().to_string(), cat == Some(c), palette)
+                        .on_click(move || app.with_mut(|s| s.template_category = Some(c)));
+                });
+        })
+        .item(move || {
+            if let Some(pid) = preview_id {
+                if let Some(tpl) = builtin_templates().into_iter().find(|t| t.id == pid) {
+                    card_container(palette).child(move || {
+                        let tpl = tpl.clone();
+                        column()
+                            .modifier(Modifier::new().fill_max_width().padding_all(SPACE_LG))
+                            .children(move || {
+                                text(format!("{} {}", tpl.icon, tpl.title))
+                                    .size(TEXT_HEADING)
+                                    .color(palette.text);
+                                text(tpl.description)
+                                    .size(TEXT_SMALL)
+                                    .color(palette.text_muted);
+                                text(format!("Sections: {}", tpl.sections.join(" · ")))
+                                    .size(TEXT_META)
+                                    .color(palette.text);
+                                row().children(move || {
+                                    button()
+                                        .variant(ButtonVariant::Filled)
+                                        .color(palette.accent)
+                                        .on_click(move || {
+                                            if let Some(t) = builtin_templates()
+                                                .into_iter()
+                                                .find(|x| x.id == pid)
+                                            {
+                                                app.with_mut(|s| s.create_from_template(&t));
+                                            }
+                                        })
+                                        .child(|| {
+                                            text("Create page").size(TEXT_SMALL);
+                                        });
+                                    spacer().modifier(Modifier::new().width(SPACE_SM));
+                                    action_pill("Close".to_string(), false, palette).on_click(
+                                        move || app.with_mut(|s| s.preview_template_id = None),
+                                    );
+                                });
+                            });
+                    });
+                }
+            }
+        })
+        .items(list.len(), move |i| {
+            if let Some(tpl) = list.get(i).cloned() {
+                card_container(palette).child(move || {
+                    let tpl = tpl.clone();
+                    column()
+                        .modifier(Modifier::new().fill_max_width().padding_all(SPACE_MD))
+                        .children(move || {
+                            let tpl = tpl.clone();
+                            let tpl_btn = tpl.clone();
+                            row()
+                                .modifier(Modifier::new().fill_max_width())
+                                .main_axis_alignment(MainAxisAlignment::SpaceBetween)
+                                .children(move || {
+                                    text(format!("{} {}", tpl.icon, tpl.title))
+                                        .size(TEXT_BODY)
+                                        .color(palette.text);
+                                    text(tpl.category.label())
+                                        .size(TEXT_META)
+                                        .color(palette.text_muted);
+                                });
+                            text(tpl_btn.description)
+                                .size(TEXT_SMALL)
+                                .color(palette.text_muted);
+                            row().children(move || {
+                                let tpl_use = tpl_btn.clone();
+                                action_pill("Preview".to_string(), false, palette).on_click(
+                                    move || {
+                                        app.with_mut(|s| s.preview_template_id = Some(tpl_btn.id))
+                                    },
+                                );
+                                spacer().modifier(Modifier::new().width(SPACE_SM));
+                                button()
+                                    .variant(ButtonVariant::Filled)
+                                    .color(palette.accent)
+                                    .on_click(move || {
+                                        app.with_mut(|s| s.create_from_template(&tpl_use));
+                                    })
+                                    .child(|| {
+                                        text("Use").size(TEXT_SMALL);
+                                    });
+                            });
+                        });
+                });
+            }
+        })
+        .item(move || {
+            spacer().modifier(Modifier::new().height(Dp(84.0)));
+        });
+}
+
+#[tessera]
+pub fn search_screen(app: State<AppState>, palette: Palette) {
+    let (query, hits, tags) = app.with(|s| {
+        let hits = search_pages(&s.pages, &s.docs, &s.search_query);
+        let mut tags = Vec::new();
+        for p in &s.pages {
+            for t in &p.tags {
+                if !tags.contains(t) {
+                    tags.push(t.clone());
+                }
+            }
+        }
+        (s.search_query.clone(), hits, tags)
+    });
+    let _ = lazy_column()
+        .modifier(Modifier::new().fill_max_size())
+        .content_padding(SPACE_LG)
+        .item_spacing(SPACE_MD)
+        .item(move || {
+            text("Search").size(TEXT_TITLE).color(palette.text);
+        })
+        .item(move || {
+            let query = query.clone();
+            text_field()
+                .outlined()
+                .modifier(Modifier::new().fill_max_width())
+                .initial_text(query)
+                .placeholder("Search titles, text, #tags, -exclude...")
+                .text_color(palette.text)
+                .on_change(move |v: String| {
+                    app.with_mut(|s| s.search_query = v.clone());
+                    v
+                });
+        })
+        .item(move || {
+            if !tags.is_empty() {
+                let tags = tags.clone();
+                let _ = lazy_row()
+                    .modifier(Modifier::new().fill_max_width())
+                    .item_spacing(SPACE_XS)
+                    .items(tags.len(), move |i| {
+                        if let Some(tag) = tags.get(i).cloned() {
+                            action_pill(format!("#{tag}"), false, palette).on_click(move || {
+                                app.with_mut(|s| s.search_query = format!("#{tag}"))
+                            });
+                        }
+                    });
+            }
+        })
+        .item(move || {
+            let hits = hits.clone();
+            if hits.is_empty() {
+                empty_state(
+                    "Search offline".to_string(),
+                    "All indexing runs locally on your device.".to_string(),
+                    palette,
+                );
+            } else {
+                let count = hits.len();
+                card_container(palette).child(move || {
+                    let hits = hits.clone();
+                    column()
+                        .modifier(Modifier::new().fill_max_width())
+                        .children(move || {
+                            for (i, h) in hits.iter().cloned().enumerate() {
+                                grouped_row(h.title, palette)
+                                    .subtitle(h.snippet)
+                                    .show_divider(i + 1 < count)
+                                    .on_click(move || {
+                                        app.with_mut(|s| s.navigate(Route::Page(h.page_id.clone())))
+                                    });
+                            }
+                        });
+                });
+            }
+        })
+        .item(move || {
+            spacer().modifier(Modifier::new().height(Dp(84.0)));
+        });
+}
+
+#[tessera]
+pub fn graph_screen(app: State<AppState>, palette: Palette) {
+    let (edges, nodes) = app.with(|s| {
+        let g = build_graph(&s.pages, &s.docs);
+        (
+            g.edges.len(),
+            s.pages
+                .iter()
+                .filter(|p| p.is_live())
+                .map(|p| {
+                    (
+                        p.id.clone(),
+                        p.display_title().to_string(),
+                        g.backlinks.get(&p.id).map(Vec::len).unwrap_or(0),
+                    )
+                })
+                .collect::<Vec<_>>(),
+        )
+    });
+    let node_count = nodes.len();
+    let _ = lazy_column()
+        .modifier(Modifier::new().fill_max_size())
+        .content_padding(SPACE_LG)
+        .item_spacing(SPACE_MD)
+        .item(move || {
+            text("Graph & Backlinks")
+                .size(TEXT_TITLE)
+                .color(palette.text);
+        })
+        .item(move || {
+            text(format!("{node_count} pages · {edges} links"))
+                .size(TEXT_SMALL)
+                .color(palette.text_muted);
+        })
+        .item(move || {
+            let nodes = nodes.clone();
+            card_container(palette).child(move || {
+                let nodes = nodes.clone();
+                column()
+                    .modifier(Modifier::new().fill_max_width())
+                    .children(move || {
+                        for (i, (id, title, bl)) in nodes.iter().cloned().enumerate() {
+                            grouped_row(title, palette)
+                                .subtitle(format!("{bl} backlinks"))
+                                .show_divider(i + 1 < node_count)
+                                .on_click(move || {
+                                    app.with_mut(|s| s.navigate(Route::Page(id.clone())))
+                                });
+                        }
+                    });
+            });
+        })
+        .item(move || {
+            spacer().modifier(Modifier::new().height(Dp(84.0)));
+        });
+}
+
+#[tessera]
+pub fn canvas_screen(app: State<AppState>, palette: Palette) {
+    let (nodes, edges) = app.with(|s| (s.canvas_doc.nodes.clone(), s.canvas_doc.edges.len()));
+    let node_count = nodes.len();
+    let _ = lazy_column()
+        .modifier(Modifier::new().fill_max_size())
+        .content_padding(SPACE_LG)
+        .item_spacing(SPACE_MD)
+        .item(move || {
+            row()
+                .modifier(Modifier::new().fill_max_width())
+                .main_axis_alignment(MainAxisAlignment::SpaceBetween)
+                .children(move || {
+                    text("Canvas & Mind Maps")
+                        .size(TEXT_TITLE)
+                        .color(palette.text);
+                    action_pill("+ Node".to_string(), false, palette).on_click(move || {
+                        app.with_mut(|s| {
+                            let n = s.canvas_doc.nodes.len() as f32;
+                            s.canvas_doc
+                                .add_node("text", "New idea", 40.0 * n, 60.0 * n);
+                        });
+                    });
+                });
+        })
+        .item(move || {
+            text(format!(
+                "{node_count} nodes · {edges} connectors · JSON Canvas compatible"
+            ))
+            .size(TEXT_SMALL)
+            .color(palette.text_muted);
+        })
+        .items(nodes.len(), move |i| {
+            if let Some(n) = nodes.get(i).cloned() {
+                card_container(palette).child(move || {
+                    let text_val = n.text.clone();
+                    let kind = n.kind.clone();
+                    let (x, y) = (n.x, n.y);
+                    column()
+                        .modifier(Modifier::new().fill_max_width().padding_all(SPACE_MD))
+                        .children(move || {
+                            text(text_val.clone()).size(TEXT_BODY).color(palette.text);
+                            text(format!("{kind} · ({x:.0}, {y:.0})"))
+                                .size(TEXT_META)
+                                .color(palette.text_muted);
+                        });
+                });
+            }
+        })
+        .item(move || {
+            spacer().modifier(Modifier::new().height(Dp(84.0)));
+        });
+}
+
+#[tessera]
+pub fn flashcards_screen(app: State<AppState>, palette: Palette) {
+    let (card, revealed, count) = app.with(|s| {
+        (
+            s.flashcards.first().cloned(),
+            s.review_revealed,
+            s.flashcards.len(),
+        )
+    });
+    let _ = lazy_column()
+        .modifier(Modifier::new().fill_max_size())
+        .content_padding(SPACE_LG)
+        .item_spacing(SPACE_MD)
+        .item(move || {
+            text("Flashcards").size(TEXT_TITLE).color(palette.text);
+        })
+        .item(move || {
+            text(format!("{count} cards in local SM-2 deck"))
+                .size(TEXT_SMALL)
+                .color(palette.text_muted);
+        })
+        .item(move || {
+            if let Some(c) = card.clone() {
+                card_container(palette).child(move || {
+                    let c = c.clone();
+                    column()
+                        .modifier(Modifier::new().fill_max_width().padding_all(SPACE_LG))
+                        .children(move || {
+                            text(c.deck.clone()).size(TEXT_META).color(palette.accent);
+                            text(c.question.clone())
+                                .size(TEXT_HEADING)
+                                .color(palette.text);
+                            if revealed {
+                                text(c.answer.clone())
+                                    .size(TEXT_BODY)
+                                    .color(palette.text_muted);
+                                row().children(move || {
+                                    for (r, lbl) in [
+                                        (ReviewRating::Again, "Again"),
+                                        (ReviewRating::Hard, "Hard"),
+                                        (ReviewRating::Good, "Good"),
+                                        (ReviewRating::Easy, "Easy"),
+                                    ] {
+                                        action_pill(
+                                            lbl.to_string(),
+                                            r == ReviewRating::Good,
+                                            palette,
+                                        )
+                                        .on_click(move || app.with_mut(|s| s.review_first_card(r)));
+                                        spacer().modifier(Modifier::new().width(SPACE_XS));
+                                    }
+                                });
+                            } else {
+                                button()
+                                    .variant(ButtonVariant::Filled)
+                                    .color(palette.accent)
+                                    .on_click(move || app.with_mut(|s| s.review_revealed = true))
+                                    .child(|| {
+                                        text("Show answer").size(TEXT_SMALL);
+                                    });
+                            }
+                        });
+                });
+            }
+        })
+        .item(move || {
+            spacer().modifier(Modifier::new().height(Dp(84.0)));
+        });
+}
+
+#[tessera]
+pub fn files_screen(app: State<AppState>, title: String, filter_mode: u8, palette: Palette) {
+    let list = app.with(|s| {
+        s.pages
+            .iter()
+            .filter(|p| match filter_mode {
+                1 => p.archived_at.is_some(),
+                2 => p.trashed_at.is_some(),
+                _ => p.is_live(),
+            })
+            .map(|p| {
+                (
+                    p.id.clone(),
+                    p.display_title().to_string(),
+                    p.file_path.clone().unwrap_or_default(),
+                )
+            })
+            .collect::<Vec<_>>()
+    });
+    let empty_title = format!("No items in {title}");
+    let _ = lazy_column()
+        .modifier(Modifier::new().fill_max_size())
+        .content_padding(SPACE_LG)
+        .item_spacing(SPACE_MD)
+        .item(move || {
+            text(title.clone()).size(TEXT_TITLE).color(palette.text);
+        })
+        .item(move || {
+            let list = list.clone();
+            if list.is_empty() {
+                empty_state(
+                    empty_title.clone(),
+                    "Everything stays stored locally on your device.".to_string(),
+                    palette,
+                );
+            } else {
+                let count = list.len();
+                card_container(palette).child(move || {
+                    let list = list.clone();
+                    column()
+                        .modifier(Modifier::new().fill_max_width())
+                        .children(move || {
+                            for (i, (id, t, path)) in list.iter().cloned().enumerate() {
+                                grouped_row(t, palette)
+                                    .subtitle(path)
+                                    .show_divider(i + 1 < count)
+                                    .on_click(move || {
+                                        app.with_mut(|s| s.navigate(Route::Page(id.clone())))
+                                    });
+                            }
+                        });
+                });
+            }
+        })
+        .item(move || {
+            if filter_mode == 0 {
+                section_label("Backup".to_string(), palette);
+                action_pill("Create local backup".to_string(), false, palette)
+                    .on_click(move || app.with_mut(|s| s.export_backup_to_disk()));
+            }
+        })
+        .item(move || {
+            spacer().modifier(Modifier::new().height(Dp(84.0)));
+        });
+}

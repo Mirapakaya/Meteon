@@ -1,0 +1,50 @@
+[workspace]
+resolver = "3"
+members = ["crates/meteon-core", "."]
+
+[package]
+name = "meteon"
+version = "4.0.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/Mirapakaya/Meteon"
+description = "Private, offline-first, Rust-native Android workspace for notes, databases, tasks, and canvases."
+build = "build.rs"
+metadata = { tessera = {} }
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+name = "meteon_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "meteon"
+path = "src/main.rs"
+
+[dependencies]
+meteon-core = { path = "crates/meteon-core" }
+tessera-ui = "4.0.0"
+tessera-components = "4.0.0"
+tessera-foundation = "0.1.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.14"
+ndk-context = "0.1"
+jni = "0.21"
+
+[build-dependencies]
+tessera-build = "1.0.1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

@@ -1,0 +1,16 @@
+mod app;
+mod app_state;
+mod design;
+mod platform;
+pub mod res;
+mod ui;
+
+use tessera_ui::EntryPoint;
+
+#[tessera_ui::entry]
+pub fn run() -> EntryPoint {
+    platform::android::init_logging();
+    EntryPoint::new(app::app)
+        .config(res::application())
+        .package(tessera_components::ComponentsPackage)
+}

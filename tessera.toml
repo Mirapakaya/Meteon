@@ -1,0 +1,9 @@
+#:schema https://raw.githubusercontent.com/tessera-ui/tessera/main/docs/schemas/tessera.schema.json
+
+[app]
+name = "Meteon"
+identifier = "org.phireox.meteon"
+icon = "icon.svg"
+
+[assets]
+dir = "assets"
