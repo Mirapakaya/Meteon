@@ -4,7 +4,6 @@ use tessera_components::{
     alignment::{Alignment, CrossAxisAlignment, MainAxisAlignment},
     boxed::boxed,
     md3::{
-        button::{ButtonVariant, button},
         divider::horizontal_divider,
         icon::icon,
         icon_button::icon_button,
