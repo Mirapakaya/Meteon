@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 use meteon_core::AppLanguage;
 
 #[allow(dead_code)]

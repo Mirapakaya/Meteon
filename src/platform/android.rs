@@ -13,6 +13,7 @@ use std::path::PathBuf;
 
 /// Honest runtime capability report for Android platform integrations.
 /// Nothing reports `true` until a real JNI/OS binding is implemented and wired.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy)]
 pub struct PlatformCapabilities {
     pub app_files_dir: bool,

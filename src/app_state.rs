@@ -95,6 +95,44 @@ pub struct AppState {
     pub vault_new_name: String,
     pub status_message: String,
     pub is_first_launch_empty: bool,
+    pub onboarding_complete: bool,
+    pub onboarding_step: u8,
+    pub onboarding_name_error: bool,
+    pub onboarding_use_case: usize,
+    pub preparing_overlay: bool,
+    pub show_gallery: bool,
+    pub home_recents_open: bool,
+    pub home_favorites_open: bool,
+    pub home_private_open: bool,
+    pub home_tools_open: bool,
+    pub home_sort_manual: bool,
+    pub home_sort_menu_open: bool,
+    pub new_menu_open: bool,
+    pub workspace_menu_open: bool,
+    pub workspaces_sheet_open: bool,
+    pub help_sheet_open: bool,
+    pub search_sort: usize,
+    pub search_title_only: bool,
+    pub search_filters_open: bool,
+    pub page_toolbar_open: bool,
+    pub block_menu_open: bool,
+    pub page_format_open: bool,
+    pub page_actions_open: bool,
+    pub icon_picker_open: bool,
+    pub cover_picker_open: bool,
+    pub move_sheet_open: bool,
+    pub export_sheet_open: bool,
+    pub history_sheet_open: bool,
+    pub comments_sheet_open: bool,
+    pub db_layout_picker_open: bool,
+    pub db_view_settings_open: bool,
+    pub db_search_open: bool,
+    pub inbox_filter: usize,
+    pub inbox_filter_open: bool,
+    pub chats_sheet_open: bool,
+    pub local_chats: Vec<String>,
+    pub assistant_persona_name: String,
+    pub expanded_tree_ids: Vec<String>,
 }
 
 #[allow(dead_code)]
@@ -199,11 +237,53 @@ impl AppState {
             vault_new_name: String::new(),
             status_message: "Saved locally".into(),
             is_first_launch_empty,
+            onboarding_complete: true,
+            onboarding_step: 0,
+            onboarding_name_error: false,
+            onboarding_use_case: 1,
+            preparing_overlay: false,
+            show_gallery: false,
+            home_recents_open: true,
+            home_favorites_open: true,
+            home_private_open: true,
+            home_tools_open: true,
+            home_sort_manual: true,
+            home_sort_menu_open: false,
+            new_menu_open: false,
+            workspace_menu_open: false,
+            workspaces_sheet_open: false,
+            help_sheet_open: false,
+            search_sort: 0,
+            search_title_only: false,
+            search_filters_open: false,
+            page_toolbar_open: true,
+            block_menu_open: false,
+            page_format_open: false,
+            page_actions_open: false,
+            icon_picker_open: false,
+            cover_picker_open: false,
+            move_sheet_open: false,
+            export_sheet_open: false,
+            history_sheet_open: false,
+            comments_sheet_open: false,
+            db_layout_picker_open: false,
+            db_view_settings_open: false,
+            db_search_open: false,
+            inbox_filter: 0,
+            inbox_filter_open: false,
+            chats_sheet_open: false,
+            local_chats: Vec::new(),
+            assistant_persona_name: "Assistant".into(),
+            expanded_tree_ids: Vec::new(),
         };
         if state.mindmaps.is_empty() {
             state
                 .mindmaps
                 .push(MindMapDoc::new("mm-default".into(), "Ideas".into()));
+        }
+        #[cfg(debug_assertions)]
+        if state.pages.is_empty() {
+            state.seed_debug_vault();
         }
         state
     }
@@ -321,6 +401,36 @@ impl AppState {
     }
 
     pub fn go_back(&mut self) -> bool {
+        if self.show_gallery {
+            self.show_gallery = false;
+            return true;
+        }
+        for flag in [
+            &mut self.new_menu_open,
+            &mut self.workspace_menu_open,
+            &mut self.workspaces_sheet_open,
+            &mut self.home_sort_menu_open,
+            &mut self.help_sheet_open,
+            &mut self.search_filters_open,
+            &mut self.page_actions_open,
+            &mut self.block_menu_open,
+            &mut self.page_format_open,
+            &mut self.icon_picker_open,
+            &mut self.cover_picker_open,
+            &mut self.move_sheet_open,
+            &mut self.export_sheet_open,
+            &mut self.history_sheet_open,
+            &mut self.comments_sheet_open,
+            &mut self.db_layout_picker_open,
+            &mut self.db_view_settings_open,
+            &mut self.inbox_filter_open,
+            &mut self.chats_sheet_open,
+        ] {
+            if *flag {
+                *flag = false;
+                return true;
+            }
+        }
         if self.assistant_open {
             self.assistant_open = false;
             return true;
@@ -950,5 +1060,268 @@ impl AppState {
     pub fn create_from_template(&mut self, tpl: &BuiltinTemplate) {
         let doc = tpl.build_doc();
         self.create_page(tpl.title, Some(tpl.icon), doc);
+    }
+
+    pub fn toggle_tree_node(&mut self, id: &str) {
+        if let Some(pos) = self.expanded_tree_ids.iter().position(|x| x == id) {
+            self.expanded_tree_ids.remove(pos);
+        } else {
+            self.expanded_tree_ids.push(id.to_string());
+        }
+    }
+
+    pub fn start_new_chat(&mut self) {
+        let title = format!("Chat {}", self.local_chats.len() + 1);
+        self.local_chats.push(title);
+        self.chats_sheet_open = false;
+        self.assistant_open = true;
+    }
+
+    pub fn duplicate_page(&mut self, page_id: &str) {
+        let Some(orig) = self.pages.iter().find(|p| p.id == page_id).cloned() else {
+            return;
+        };
+        let doc = self
+            .docs
+            .get(page_id)
+            .cloned()
+            .unwrap_or_else(BlockDoc::with_empty_paragraph);
+        let title = format!("{} (copy)", orig.display_title());
+        self.create_page(&title, orig.icon.as_deref(), doc);
+    }
+
+    pub fn insert_block(&mut self, page_id: &str, block: Block) {
+        self.push_editor_history(page_id);
+        let doc = self.docs.entry(page_id.to_string()).or_default();
+        let idx = self
+            .focused_block_index
+            .map(|i| (i + 1).min(doc.blocks.len()))
+            .unwrap_or(doc.blocks.len());
+        doc.blocks.insert(idx, block);
+        self.focused_block_index = Some(idx);
+        self.persist_page(page_id);
+    }
+
+    pub fn update_block_text(&mut self, page_id: &str, idx: usize, val: String) {
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && let Some(blk) = doc.blocks.get_mut(idx)
+        {
+            blk.text = val;
+            self.persist_page(page_id);
+        }
+    }
+
+    pub fn toggle_todo_block(&mut self, page_id: &str, idx: usize) {
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && let Some(blk) = doc.blocks.get_mut(idx)
+        {
+            blk.checked = !blk.checked;
+            self.persist_page(page_id);
+        }
+    }
+
+    pub fn move_block(&mut self, page_id: &str, idx: usize, delta: isize) {
+        let Some(doc) = self.docs.get_mut(page_id) else {
+            return;
+        };
+        let target = idx as isize + delta;
+        if target < 0 || target as usize >= doc.blocks.len() {
+            return;
+        }
+        doc.blocks.swap(idx, target as usize);
+        self.focused_block_index = Some(target as usize);
+        self.persist_page(page_id);
+    }
+
+    pub fn add_db_row(&mut self, db_id: &str, title: &str) {
+        let idx = self
+            .databases
+            .iter()
+            .position(|d| d.id == db_id)
+            .unwrap_or(0);
+        if idx < self.databases.len() {
+            self.add_database_row(idx, title, "Planned");
+        }
+    }
+
+    pub fn set_db_layout(&mut self, db_id: &str, layout: meteon_core::database::DatabaseViewKind) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            db.active_view = layout;
+            self.persist_workspace();
+        }
+    }
+
+    pub fn export_backup_now(&mut self) {
+        self.export_backup_to_disk();
+    }
+
+    pub fn send_assistant_confirmed(&mut self) {
+        self.confirm_assistant_local_log();
+    }
+
+    /// Rich sample vault for debug emulator builds only (never runs in release builds).
+    #[cfg(debug_assertions)]
+    pub fn seed_debug_vault(&mut self) {
+        let now = now_unix();
+        let today = today_iso();
+        if self.prefs.profile.display_name.is_empty() {
+            self.prefs.profile.display_name = "Alex".into();
+        }
+        let mk = |id: &str,
+                  parent: Option<&str>,
+                  title: &str,
+                  icon: &str,
+                  cover: Option<&str>,
+                  fav: bool,
+                  order: i64| PageMeta {
+            id: id.into(),
+            parent_id: parent.map(str::to_string),
+            title: title.into(),
+            icon: Some(icon.into()),
+            cover: cover.map(str::to_string),
+            kind: PageKind::Page,
+            tags: vec!["notes".into()],
+            favorite: fav,
+            locked: false,
+            encrypted: false,
+            archived_at: None,
+            trashed_at: None,
+            daily_date: None,
+            order,
+            created_at: now - order * 3600,
+            updated_at: now - order * 600,
+            last_opened_at: Some(now - order * 600),
+            extra_frontmatter: BTreeMap::new(),
+            file_path: Some(format!("{id}.md")),
+            comments: Vec::new(),
+        };
+        let p1 = mk(
+            "dbg-welcome",
+            None,
+            "Welcome to Meteon",
+            "✦",
+            Some("ocean"),
+            true,
+            0,
+        );
+        let p2 = mk("dbg-todo", None, "To do list", "✅", Some("sand"), true, 1);
+        let p3 = mk(
+            "dbg-notes",
+            None,
+            "Design notes",
+            "🎨",
+            Some("forest"),
+            false,
+            2,
+        );
+        let p4 = mk(
+            "dbg-child",
+            Some("dbg-notes"),
+            "Color tokens",
+            "🎯",
+            None,
+            false,
+            3,
+        );
+        self.pages.extend([p1, p2, p3, p4]);
+        self.expanded_tree_ids.push("dbg-notes".into());
+        self.docs.insert(
+            "dbg-welcome".into(),
+            BlockDoc {
+                blocks: vec![
+                    Block::new(
+                        BlockKind::Callout,
+                        "Private, offline-first workspace stored as plain Markdown files.",
+                    ),
+                    Block::new(BlockKind::Heading2, "Quick start"),
+                    Block::new(
+                        BlockKind::Todo,
+                        "Open the Home screen to see Recents & Private pages",
+                    ),
+                    Block::new(
+                        BlockKind::Todo,
+                        "Tap + in the floating dock to create a page",
+                    ),
+                    Block::new(BlockKind::Quote, "Calm tools let you focus on your ideas."),
+                ],
+            },
+        );
+        self.docs.insert(
+            "dbg-todo".into(),
+            BlockDoc {
+                blocks: vec![
+                    Block::new(BlockKind::BulletList, "Finish weekly plan"),
+                    Block::new(BlockKind::BulletList, "Pick up groceries"),
+                    Block::new(BlockKind::BulletList, "Review reading notes"),
+                ],
+            },
+        );
+        self.docs.insert(
+            "dbg-notes".into(),
+            BlockDoc {
+                blocks: vec![Block::new(
+                    BlockKind::Paragraph,
+                    "Typography uses Inter, Source Serif 4, and JetBrains Mono.",
+                )],
+            },
+        );
+        self.docs.insert(
+            "dbg-child".into(),
+            BlockDoc {
+                blocks: vec![Block::new(
+                    BlockKind::Code,
+                    "#FAF8F6  #FFFFFF  #2C2C2B  #2783DE",
+                )],
+            },
+        );
+        for p in &self.pages {
+            self.histories.insert(p.id.clone(), EditorHistory::new(64));
+        }
+        if self.databases.is_empty() {
+            self.databases.push(sample_travel_database(now));
+        }
+        if self.tasks.is_empty() {
+            self.tasks.push(TaskItem {
+                id: "dbg-t1".into(),
+                page_id: None,
+                title: "Review offline templates".into(),
+                notes: String::new(),
+                done: false,
+                priority: Priority::High,
+                due_date: Some(today.clone()),
+                start_date: None,
+                repeat: Recurrence::None,
+                reminder_at: None,
+                tags: vec!["plan".into()],
+                subtasks: Vec::new(),
+                depends_on: Vec::new(),
+            });
+            self.tasks.push(TaskItem {
+                id: "dbg-t2".into(),
+                page_id: None,
+                title: "Export local backup".into(),
+                notes: String::new(),
+                done: true,
+                priority: Priority::Medium,
+                due_date: Some(today),
+                start_date: None,
+                repeat: Recurrence::None,
+                reminder_at: None,
+                tags: Vec::new(),
+                subtasks: Vec::new(),
+                depends_on: Vec::new(),
+            });
+        }
+        if self.notifications.is_empty() {
+            self.notifications.push(NotificationItem {
+                id: "dbg-n1".into(),
+                title: "Reminder: Review offline templates".into(),
+                body: "Due today · Tasks".into(),
+                due_at: now,
+                read: false,
+                archived: false,
+                page_id: Some("dbg-todo".into()),
+            });
+        }
     }
 }

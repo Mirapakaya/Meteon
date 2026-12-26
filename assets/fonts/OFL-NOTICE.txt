@@ -1,0 +1,4 @@
+Bundled fonts are licensed under the SIL Open Font License 1.1:
+- Inter (latin 400/500/600/700)
+- Source Serif 4 (latin 400/700)
+- JetBrains Mono (latin 400/500)

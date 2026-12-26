@@ -172,36 +172,58 @@ jobs:
           # Dismiss any setup wizard overlay before launching
           echo "Debug APK Tessera assets count: $(unzip -l "${APK}" | grep -c 'assets/tessera/' || true)"
           unzip -l "${APK}" | grep 'assets/tessera/' | head -n 10 || true
-          adb shell cmd uimode night yes || true
+          # Start in LIGHT MODE to match the primary reference frames
+          adb shell cmd uimode night no || true
           adb shell input keyevent 3; sleep 1
           adb logcat -v time > emulator-logcat-live.txt 2>&1 &
           LOG_PID=$!
 
           adb shell am start -W -n org.phireox.meteon/com.tessera.TesseraGameActivity || true
-          sleep 1.0
-          shot 01-splash
+          sleep 0.6
+          shot s01-splash
           sleep 8.0
-          shot 02-home
+          shot s06-home-light
           capture_diag
           echo "=== PID ==="; cat emulator-pid.txt
           echo "=== FOCUS ==="; cat emulator-focus.txt
           echo "=== CRASH ==="; cat emulator-crash.txt | head -n 60
           echo "=== METEON LOG ==="; tail -n 80 emulator-meteon.txt
 
-          # Only tap through app screens if Meteon is actually focused
           if grep -q "org.phireox.meteon" emulator-focus.txt; then
-            adb shell input tap 82 211; sleep 1.5; shot 03-drawer
-            adb shell input keyevent 4; sleep 1.0
-            adb shell input tap 390 211; sleep 1.5; shot 04-tasks
-            adb shell input tap 560 211; sleep 1.5; shot 05-journal
-            adb shell input tap 745 211; sleep 1.5; shot 06-inbox
-            adb shell input tap 985 211; sleep 1.5; shot 07-settings
-            adb shell input keyevent 4; sleep 1.0
-            adb shell input tap 115 2240; sleep 1.5; shot 08-search
-            adb shell input keyevent 4; sleep 1.0
-            adb shell input tap 540 2240; sleep 1.5; shot 09-assistant
-            adb shell input keyevent 4; sleep 1.0
-            adb shell input tap 965 2240; sleep 1.5; shot 10-editor
+            # S07 New menu popover (bottom-right New circle)
+            adb shell input tap 970 2240; sleep 1.2; shot s07-new-menu
+            adb shell input keyevent 4; sleep 0.8
+            # S08 Workspace menu popover (top-left Avatar circle)
+            adb shell input tap 95 211; sleep 1.2; shot s08-workspace-menu
+            # S44 Settings (second row inside Workspace menu)
+            adb shell input tap 240 500; sleep 1.4; shot s44-settings
+            adb shell input keyevent 4; sleep 0.8
+            # S09 Search (bottom-left Search circle)
+            adb shell input tap 110 2240; sleep 1.4; shot s09-search
+            # S10 Search filters sheet (sliders inside bottom bar)
+            adb shell input tap 840 2240; sleep 1.2; shot s10-search-filters
+            adb shell input keyevent 4; sleep 0.8
+            adb shell input keyevent 4; sleep 0.8
+            # S40 Assistant sheet (center Ask pill)
+            adb shell input tap 540 2240; sleep 1.4; shot s40-assistant
+            adb shell input keyevent 4; sleep 0.8
+            # S43 Inbox (Inbox pill in top bar)
+            adb shell input tap 760 211; sleep 1.4; shot s43-inbox
+            # Back to Home
+            adb shell input tap 295 211; sleep 1.0
+            # S11 Page (tap first Recent card — Welcome to Meteon)
+            adb shell input tap 230 480; sleep 1.6; shot s11-page
+            # S13 Block menu (+ inside keyboard toolbar)
+            adb shell input tap 165 2240; sleep 1.4; shot s13-block-menu
+            adb shell input keyevent 4; sleep 0.8
+            # S20 Page actions (top-right ... button)
+            adb shell input tap 1000 211; sleep 1.4; shot s20-page-actions
+            adb shell input keyevent 4; sleep 0.8
+            adb shell input keyevent 4; sleep 0.8
+            # Dark mode check on Home
+            adb shell cmd uimode night yes || true
+            sleep 2.0
+            shot s06-home-dark
           else
             echo "WARNING: org.phireox.meteon is NOT focused; skipping taps"
           fi
@@ -209,7 +231,7 @@ jobs:
           ls -lh emulator-* || true
           SCRIPT
           chmod +x /tmp/emu_capture.sh
-      - name: Boot emulator, install, launch & screenshot (API 35 + lavapipe Vulkan)
+      - name: Boot emulator, capture light & dark screenshots (API 35 + lavapipe)
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35

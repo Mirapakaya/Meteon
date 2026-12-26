@@ -2,12 +2,13 @@ mod ai_client;
 mod ai_worker;
 mod app;
 mod app_state;
+mod components;
 mod design;
 mod i18n;
 mod motion;
 mod platform;
 pub mod res;
-mod ui;
+mod screens;
 
 use tessera_ui::EntryPoint;
 
