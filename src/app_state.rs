@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use meteon_core::{
     AppLanguage, AppPreferences, HomeSection, LocalComment, NotificationItem, PageId, PageKind,
@@ -27,7 +28,7 @@ use meteon_core::{
 use uuid::Uuid;
 
 #[allow(dead_code)]
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct AppState {
     pub config_dir: PathBuf,
     pub vault_dir: PathBuf,
@@ -87,6 +88,9 @@ pub struct AppState {
     pub quick_capture_text: String,
     pub quick_capture_to_journal: bool,
     pub assistant_draft: String,
+    pub assistant_in_flight: bool,
+    pub assistant_last_prompt: String,
+    pub ai_worker: Option<Arc<Mutex<crate::ai_worker::AiWorker>>>,
     pub graph_global: bool,
     pub vault_new_name: String,
     pub status_message: String,
@@ -188,6 +192,9 @@ impl AppState {
             quick_capture_text: String::new(),
             quick_capture_to_journal: true,
             assistant_draft: String::new(),
+            assistant_in_flight: false,
+            assistant_last_prompt: String::new(),
+            ai_worker: None,
             graph_global: true,
             vault_new_name: String::new(),
             status_message: "Saved locally".into(),
@@ -825,21 +832,73 @@ impl AppState {
             created_at: now,
             provider: provider.label().into(),
         });
-        let reply_text =
-            match crate::ai_client::send_completion(provider, &cfg, &system_prompt, &prompt) {
+        self.assistant_last_prompt = prompt.clone();
+        self.assistant.pending_consent = None;
+        self.assistant_draft.clear();
+        let worker = crate::ai_worker::AiWorker::spawn(provider, cfg, system_prompt, prompt);
+        self.ai_worker = Some(Arc::new(Mutex::new(worker)));
+        self.assistant_in_flight = true;
+        self.persist_workspace();
+    }
+
+    pub fn poll_ai_worker(&mut self) {
+        let result = if let Some(w_arc) = &self.ai_worker {
+            if let Ok(guard) = w_arc.lock() {
+                guard.try_poll()
+            } else {
+                None
+            }
+        } else {
+            return;
+        };
+        if let Some(res) = result {
+            let content = match res.outcome {
                 Ok(ans) => ans,
                 Err(err) => format!("Error: {err}"),
             };
-        self.assistant.messages.push(AssistantMessage {
-            id: Uuid::new_v4().to_string(),
-            role: "assistant".into(),
-            content: reply_text,
-            created_at: now_unix(),
-            provider: provider.label().into(),
-        });
-        self.assistant.pending_consent = None;
-        self.assistant_draft.clear();
+            self.assistant.messages.push(AssistantMessage {
+                id: Uuid::new_v4().to_string(),
+                role: "assistant".into(),
+                content,
+                created_at: now_unix(),
+                provider: res.provider_label,
+            });
+            self.assistant_in_flight = false;
+            self.ai_worker = None;
+            self.persist_workspace();
+        }
+    }
+
+    pub fn cancel_ai_worker(&mut self) {
+        if let Some(w_arc) = &self.ai_worker
+            && let Ok(guard) = w_arc.lock()
+        {
+            guard.cancel();
+        }
+        self.ai_worker = None;
+        self.assistant_in_flight = false;
+        self.toast = Some("Cancelled assistant request".into());
+    }
+
+    pub fn clear_ai_history(&mut self) {
+        self.assistant.messages.clear();
         self.persist_workspace();
+        self.toast = Some("Cleared local chat history".into());
+    }
+
+    pub fn shift_calendar_month(&mut self, delta: i32) {
+        let mut y = self.calendar_year;
+        let mut m = self.calendar_month as i32 + delta;
+        while m < 1 {
+            m += 12;
+            y -= 1;
+        }
+        while m > 12 {
+            m -= 12;
+            y += 1;
+        }
+        self.calendar_year = y;
+        self.calendar_month = m as u32;
     }
 
     pub fn filtered_templates(&self) -> Vec<BuiltinTemplate> {

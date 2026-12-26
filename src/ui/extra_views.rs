@@ -433,6 +433,19 @@ pub fn import_export_screen(app: State<AppState>, palette: Palette) {
                             .size(TEXT_SMALL)
                             .color(palette.text_muted);
                         spacer().modifier(Modifier::new().height(SPACE_MD));
+                        action_pill("Export tasks (.ics)".to_string(), false, palette).on_click(
+                            move || {
+                                app.with_mut(|s| {
+                                    let ics =
+                                        meteon_core::import_export::export_tasks_ics(&s.tasks);
+                                    let target =
+                                        s.vault_dir.join(".meteon").join("tasks-export.ics");
+                                    let _ = atomic_write_bytes(&target, ics.as_bytes());
+                                    s.toast = Some("Exported personal tasks (.ics) locally".into());
+                                });
+                            },
+                        );
+                        spacer().modifier(Modifier::new().height(SPACE_SM));
                         action_pill("Export JSON backup".to_string(), true, palette)
                             .on_click(move || app.with_mut(|s| s.export_backup_to_disk()));
                         spacer().modifier(Modifier::new().height(SPACE_SM));

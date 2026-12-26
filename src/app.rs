@@ -35,6 +35,10 @@ use tessera_ui::{Modifier, WindowInsets, remember, system_back::system_back_hand
 #[tessera]
 pub fn app() {
     let state = remember(AppState::load_or_init);
+    let in_flight = state.with(|s| s.assistant_in_flight);
+    if in_flight {
+        state.with_mut(|s| s.poll_ai_worker());
+    }
     let theme_mode = state.with(|s| s.prefs.theme);
     let palette = Palette::for_mode(theme_mode);
     let can_go_back = state.with(|s| {

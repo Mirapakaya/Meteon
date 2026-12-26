@@ -200,7 +200,28 @@ pub fn database_screen(app: State<AppState>, db_id: String, palette: Palette) {
                             val
                         });
                     spacer().modifier(Modifier::new().width(SPACE_SM));
-                    action_pill("CSV".to_string(), false, palette).on_click(move || {
+                    action_pill("Import CSV".to_string(), false, palette).on_click(move || {
+                        app.with_mut(|s| {
+                            let path = s.vault_dir.join(".meteon").join("import.csv");
+                            match std::fs::read_to_string(&path) {
+                                Ok(raw) => {
+                                    let now = meteon_core::clock::now_unix();
+                                    let added = s
+                                        .databases
+                                        .get_mut(db_idx)
+                                        .map(|db| db.import_csv(&raw, now))
+                                        .unwrap_or(0);
+                                    s.persist_workspace();
+                                    s.toast = Some(format!("Imported {added} CSV rows"));
+                                }
+                                Err(_) => {
+                                    s.toast = Some("Place CSV at .meteon/import.csv first".into());
+                                }
+                            }
+                        });
+                    });
+                    spacer().modifier(Modifier::new().width(SPACE_XS));
+                    action_pill("Export CSV".to_string(), false, palette).on_click(move || {
                         app.with_mut(|s| {
                             if let Some(db) = s.databases.get(db_idx) {
                                 let csv = db.export_csv();

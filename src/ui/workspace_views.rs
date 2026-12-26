@@ -8,7 +8,6 @@ use meteon_core::{
     flashcards::ReviewRating,
     graph::build_graph,
     search::search_pages,
-    tasks::CalendarViewMode,
     templates::{TemplateCategory, builtin_templates},
 };
 use tessera_components::{
@@ -18,13 +17,14 @@ use tessera_components::{
         button::{ButtonVariant, button},
         checkbox::checkbox,
         lazy_list::{lazy_column, lazy_row},
+        surface::{SurfaceStyle, surface},
         text::text,
         text_field::text_field,
     },
     row::row,
     spacer::spacer,
 };
-use tessera_foundation::modifier::ModifierExt as _;
+use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
 use tessera_ui::{Dp, Modifier, State, tessera};
 
 #[tessera]
@@ -127,46 +127,143 @@ pub fn tasks_screen(app: State<AppState>, palette: Palette) {
 
 #[tessera]
 pub fn calendar_screen(app: State<AppState>, palette: Palette) {
-    let (mode, tasks) = app.with(|s| (s.calendar_mode, s.tasks.clone()));
+    let (year, month, selected, day_tasks) = app.with(|s| {
+        let day_tasks: Vec<(String, String, bool)> = s
+            .tasks
+            .iter()
+            .filter(|t| t.due_date.as_deref() == Some(s.calendar_selected_date.as_str()))
+            .map(|t| (t.id.clone(), t.title.clone(), t.done))
+            .collect();
+        (
+            s.calendar_year,
+            s.calendar_month,
+            s.calendar_selected_date.clone(),
+            day_tasks,
+        )
+    });
+    let all_due: Vec<String> =
+        app.with(|s| s.tasks.iter().filter_map(|t| t.due_date.clone()).collect());
+    let grid = meteon_core::clock::month_grid(year, month);
     let _ = lazy_column()
         .modifier(Modifier::new().fill_max_size())
         .content_padding(SPACE_LG)
-        .item_spacing(SPACE_MD)
+        .item_spacing(SPACE_SM)
         .item(move || {
-            text("Calendar").size(TEXT_TITLE).color(palette.text);
+            row()
+                .modifier(Modifier::new().fill_max_width())
+                .main_axis_alignment(MainAxisAlignment::SpaceBetween)
+                .children(move || {
+                    action_pill("‹ Prev".to_string(), false, palette)
+                        .on_click(move || app.with_mut(|s| s.shift_calendar_month(-1)));
+                    text(format!("{year:04}-{month:02}"))
+                        .size(TEXT_HEADING)
+                        .color(palette.text);
+                    action_pill("Next ›".to_string(), false, palette)
+                        .on_click(move || app.with_mut(|s| s.shift_calendar_month(1)));
+                });
         })
         .item(move || {
-            row().children(move || {
-                for (m, lbl) in [
-                    (CalendarViewMode::Day, "Day"),
-                    (CalendarViewMode::Week, "Week"),
-                    (CalendarViewMode::Month, "Month"),
-                ] {
-                    action_pill(lbl.to_string(), mode == m, palette)
-                        .on_click(move || app.with_mut(|s| s.calendar_mode = m));
-                    spacer().modifier(Modifier::new().width(SPACE_XS));
-                }
-            });
-        })
-        .item(move || {
-            let tasks = tasks.clone();
-            let count = tasks.len();
+            let grid = grid.clone();
+            let all_due = all_due.clone();
+            let selected = selected.clone();
             card_container(palette).child(move || {
-                let tasks = tasks.clone();
+                let grid = grid.clone();
+                let all_due = all_due.clone();
+                let selected = selected.clone();
                 column()
-                    .modifier(Modifier::new().fill_max_width())
+                    .modifier(Modifier::new().fill_max_width().padding_all(SPACE_SM))
                     .children(move || {
-                        for (i, t) in tasks.iter().cloned().enumerate() {
-                            if let Some(due) = t.due_date {
-                                grouped_row(t.title, palette)
-                                    .subtitle(due)
-                                    .show_divider(i + 1 < count);
-                            } else {
-                                grouped_row(t.title, palette).show_divider(i + 1 < count);
-                            }
+                        row()
+                            .modifier(Modifier::new().fill_max_width())
+                            .children(move || {
+                                for d in ["M", "T", "W", "T", "F", "S", "S"] {
+                                    text(d)
+                                        .size(TEXT_META)
+                                        .color(palette.text_muted)
+                                        .modifier(Modifier::new().weight(1.0));
+                                }
+                            });
+                        for week in 0..6 {
+                            let grid = grid.clone();
+                            let all_due = all_due.clone();
+                            let selected = selected.clone();
+                            row()
+                                .modifier(Modifier::new().fill_max_width().height(Dp(42.0)))
+                                .children(move || {
+                                    for col in 0..7 {
+                                        let cell = grid.get(week * 7 + col).cloned().flatten();
+                                        let is_sel = cell.as_deref() == Some(selected.as_str());
+                                        let has_task = cell
+                                            .as_ref()
+                                            .is_some_and(|iso| all_due.iter().any(|d| d == iso));
+                                        let label = cell
+                                            .as_ref()
+                                            .and_then(|iso| iso.split('-').nth(2))
+                                            .unwrap_or("")
+                                            .to_string();
+                                        let iso_click = cell.clone();
+                                        surface()
+                                            .modifier(Modifier::new().weight(1.0))
+                                            .style(SurfaceStyle::Filled {
+                                                color: if is_sel {
+                                                    palette.accent
+                                                } else if has_task {
+                                                    palette.elevated
+                                                } else {
+                                                    palette.surface
+                                                },
+                                            })
+                                            .on_click(move || {
+                                                if let Some(iso) = iso_click.clone() {
+                                                    app.with_mut(|s| {
+                                                        s.calendar_selected_date = iso
+                                                    });
+                                                }
+                                            })
+                                            .child(move || {
+                                                text(label.clone()).size(TEXT_META).color(
+                                                    if is_sel {
+                                                        palette.bg
+                                                    } else if has_task {
+                                                        palette.accent
+                                                    } else {
+                                                        palette.text
+                                                    },
+                                                );
+                                            });
+                                    }
+                                });
                         }
                     });
             });
+        })
+        .item(move || {
+            let day_tasks = day_tasks.clone();
+            section_label(format!("Tasks ({})", day_tasks.len()), palette);
+            if day_tasks.is_empty() {
+                empty_state(
+                    "No tasks due".to_string(),
+                    "Tap any date above to inspect scheduled tasks.".to_string(),
+                    palette,
+                );
+            } else {
+                let count = day_tasks.len();
+                card_container(palette).child(move || {
+                    let day_tasks = day_tasks.clone();
+                    column()
+                        .modifier(Modifier::new().fill_max_width())
+                        .children(move || {
+                            for (i, (tid, title, done)) in day_tasks.iter().cloned().enumerate() {
+                                grouped_row(title, palette)
+                                    .subtitle(if done { "Completed" } else { "Open" }.to_string())
+                                    .show_divider(i + 1 < count)
+                                    .on_click(move || {
+                                        app.with_mut(|s| s.toggle_task_done(&tid));
+                                    });
+                            }
+                        });
+                });
+            }
         })
         .item(move || {
             spacer().modifier(Modifier::new().height(Dp(84.0)));
@@ -607,53 +704,215 @@ pub fn graph_screen(app: State<AppState>, palette: Palette) {
 
 #[tessera]
 pub fn canvas_screen(app: State<AppState>, palette: Palette) {
-    let (nodes, edges) = app.with(|s| (s.canvas_doc.nodes.clone(), s.canvas_doc.edges.len()));
+    let (nodes, edges, strokes, pan_x, pan_y, zoom, selected, draft) = app.with(|s| {
+        (
+            s.canvas_doc.nodes.clone(),
+            s.canvas_doc.edges.len(),
+            s.canvas_doc.strokes.len(),
+            s.canvas_pan_x,
+            s.canvas_pan_y,
+            s.canvas_zoom,
+            s.selected_canvas_node.clone(),
+            s.canvas_new_text.clone(),
+        )
+    });
     let node_count = nodes.len();
     let _ = lazy_column()
         .modifier(Modifier::new().fill_max_size())
         .content_padding(SPACE_LG)
-        .item_spacing(SPACE_MD)
+        .item_spacing(SPACE_SM)
         .item(move || {
             row()
                 .modifier(Modifier::new().fill_max_width())
                 .main_axis_alignment(MainAxisAlignment::SpaceBetween)
                 .children(move || {
-                    text("Canvas & Mind Maps")
-                        .size(TEXT_TITLE)
-                        .color(palette.text);
-                    action_pill("+ Node".to_string(), true, palette).on_click(move || {
-                        app.with_mut(|s| {
-                            let n = s.canvas_doc.nodes.len() as f32;
-                            s.canvas_doc
-                                .add_node("text", "New idea", 40.0 * n, 60.0 * n);
-                            s.persist_workspace();
-                        });
-                    });
+                    text("Infinite Canvas").size(TEXT_TITLE).color(palette.text);
+                    text(format!("{zoom:.1}x"))
+                        .size(TEXT_SMALL)
+                        .color(palette.accent);
                 });
         })
         .item(move || {
             text(format!(
-                "{node_count} nodes · {edges} connectors · JSON Canvas compatible"
+                "{node_count} nodes · {edges} edges · {strokes} strokes · pan ({pan_x:.0}, {pan_y:.0})"
             ))
-            .size(TEXT_SMALL)
+            .size(TEXT_META)
             .color(palette.text_muted);
         })
-        .items(nodes.len(), move |i| {
-            if let Some(n) = nodes.get(i).cloned() {
-                card_container(palette).child(move || {
-                    let text_val = n.text.clone();
-                    let kind = n.kind.clone();
-                    let (x, y) = (n.x, n.y);
+        .item(move || {
+            row().children(move || {
+                action_pill("←".to_string(), false, palette)
+                    .on_click(move || app.with_mut(|s| s.canvas_pan_x -= 40.0));
+                spacer().modifier(Modifier::new().width(SPACE_XS));
+                action_pill("→".to_string(), false, palette)
+                    .on_click(move || app.with_mut(|s| s.canvas_pan_x += 40.0));
+                spacer().modifier(Modifier::new().width(SPACE_XS));
+                action_pill("↑".to_string(), false, palette)
+                    .on_click(move || app.with_mut(|s| s.canvas_pan_y -= 40.0));
+                spacer().modifier(Modifier::new().width(SPACE_XS));
+                action_pill("↓".to_string(), false, palette)
+                    .on_click(move || app.with_mut(|s| s.canvas_pan_y += 40.0));
+                spacer().modifier(Modifier::new().width(SPACE_XS));
+                action_pill("−".to_string(), false, palette)
+                    .on_click(move || app.with_mut(|s| s.canvas_zoom = (s.canvas_zoom - 0.2).max(0.4)));
+                spacer().modifier(Modifier::new().width(SPACE_XS));
+                action_pill("+".to_string(), false, palette)
+                    .on_click(move || app.with_mut(|s| s.canvas_zoom = (s.canvas_zoom + 0.2).min(2.5)));
+                spacer().modifier(Modifier::new().width(SPACE_XS));
+                action_pill("Undo ink".to_string(), false, palette).on_click(move || {
+                    app.with_mut(|s| {
+                        s.canvas_doc.undo_stroke();
+                        s.persist_workspace();
+                    })
+                });
+            });
+        })
+        .item(move || {
+            let draft = draft.clone();
+            row().modifier(Modifier::new().fill_max_width()).children(move || {
+                text_field()
+                    .outlined()
+                    .modifier(Modifier::new().weight(1.0))
+                    .initial_text(draft.clone())
+                    .placeholder("Node text...")
+                    .text_color(palette.text)
+                    .on_change(move |v: String| {
+                        app.with_mut(|s| s.canvas_new_text = v.clone());
+                        v
+                    });
+                spacer().modifier(Modifier::new().width(SPACE_XS));
+                action_pill("+ Text".to_string(), true, palette).on_click(move || {
+                    app.with_mut(|s| {
+                        let t = if s.canvas_new_text.trim().is_empty() {
+                            "New idea".to_string()
+                        } else {
+                            s.canvas_new_text.trim().to_string()
+                        };
+                        let n = s.canvas_doc.nodes.len() as f32;
+                        s.canvas_doc.add_node("text", &t, 24.0 + (n % 3.0) * 140.0, 20.0 + (n / 3.0).floor() * 90.0);
+                        s.canvas_new_text.clear();
+                        s.persist_workspace();
+                    });
+                });
+                spacer().modifier(Modifier::new().width(SPACE_XS));
+                action_pill("+ Stroke".to_string(), false, palette).on_click(move || {
+                    app.with_mut(|s| {
+                        s.canvas_doc.add_stroke(meteon_core::canvas::HandwritingStroke {
+                            id: uuid::Uuid::new_v4().to_string(),
+                            points: vec![
+                                meteon_core::canvas::StrokePoint { x: 10.0, y: 10.0, pressure: 0.6 },
+                                meteon_core::canvas::StrokePoint { x: 90.0, y: 40.0, pressure: 0.8 },
+                            ],
+                            color: "#529CCA".into(),
+                            width: 3.0,
+                            eraser: false,
+                        });
+                        s.persist_workspace();
+                    });
+                });
+            });
+        })
+        .item(move || {
+            let nodes = nodes.clone();
+            let selected = selected.clone();
+            surface()
+                .modifier(Modifier::new().fill_max_width())
+                .shape(Shape::rounded_rectangle(RADIUS_CARD))
+                .style(SurfaceStyle::Filled {
+                    color: palette.sidebar,
+                })
+                .child(move || {
+                    let nodes = nodes.clone();
+                    let selected = selected.clone();
                     column()
                         .modifier(Modifier::new().fill_max_width().padding_all(SPACE_MD))
                         .children(move || {
-                            text(text_val.clone()).size(TEXT_BODY).color(palette.text);
-                            text(format!("{kind} · ({x:.0}, {y:.0})"))
-                                .size(TEXT_META)
-                                .color(palette.text_muted);
+                            if nodes.is_empty() {
+                                text("Canvas is empty. Add a node or ink stroke above.")
+                                    .size(TEXT_SMALL)
+                                    .color(palette.text_muted);
+                            }
+                            for n in nodes.iter().cloned() {
+                                let is_sel = selected.as_deref() == Some(n.id.as_str());
+                                let offset_x = ((n.x + pan_x) * zoom).clamp(0.0, 200.0) as f64;
+                                let nid_sel = n.id.clone();
+                                let nid_dup = n.id.clone();
+                                let nid_del = n.id.clone();
+                                let nid_mv = n.id.clone();
+                                let label = n.text.clone();
+                                let coords = format!("{} · ({:.0}, {:.0})", n.kind, n.x, n.y);
+                                row()
+                                    .modifier(Modifier::new().fill_max_width().padding_all(SPACE_XS))
+                                    .children(move || {
+                                        let nid_sel = nid_sel.clone();
+                                        let nid_dup = nid_dup.clone();
+                                        let nid_del = nid_del.clone();
+                                        let nid_mv = nid_mv.clone();
+                                        let label = label.clone();
+                                        let coords = coords.clone();
+                                        spacer().modifier(Modifier::new().width(Dp(offset_x)));
+                                        surface()
+                                            .modifier(Modifier::new().weight(1.0))
+                                            .shape(Shape::rounded_rectangle(RADIUS_SM))
+                                            .style(SurfaceStyle::Filled {
+                                                color: if is_sel {
+                                                    palette.elevated
+                                                } else {
+                                                    palette.surface
+                                                },
+                                            })
+                                            .on_click(move || {
+                                                app.with_mut(|s| s.selected_canvas_node = Some(nid_sel.clone()))
+                                            })
+                                            .child(move || {
+                                                let label = label.clone();
+                                                let coords = coords.clone();
+                                                let nid_dup = nid_dup.clone();
+                                                let nid_del = nid_del.clone();
+                                                let nid_mv = nid_mv.clone();
+                                                column()
+                                                    .modifier(Modifier::new().padding_all(SPACE_SM))
+                                                    .children(move || {
+                                                        let nid_dup = nid_dup.clone();
+                                                        let nid_del = nid_del.clone();
+                                                        let nid_mv = nid_mv.clone();
+                                                        text(label.clone())
+                                                            .size(TEXT_SMALL)
+                                                            .color(palette.text);
+                                                        text(coords.clone())
+                                                            .size(TEXT_META)
+                                                            .color(palette.text_muted);
+                                                        row().children(move || {
+                                                            let nid_dup = nid_dup.clone();
+                                                            let nid_del = nid_del.clone();
+                                                            let nid_mv = nid_mv.clone();
+                                                            action_pill("Move".to_string(), false, palette).on_click(move || {
+                                                                app.with_mut(|s| {
+                                                                    s.canvas_doc.move_node(&nid_mv, 32.0, 16.0);
+                                                                    s.persist_workspace();
+                                                                })
+                                                            });
+                                                            spacer().modifier(Modifier::new().width(SPACE_XS));
+                                                            action_pill("Dup".to_string(), false, palette).on_click(move || {
+                                                                app.with_mut(|s| {
+                                                                    s.canvas_doc.duplicate_node(&nid_dup);
+                                                                    s.persist_workspace();
+                                                                })
+                                                            });
+                                                            spacer().modifier(Modifier::new().width(SPACE_XS));
+                                                            action_pill("Del".to_string(), false, palette).on_click(move || {
+                                                                app.with_mut(|s| {
+                                                                    s.canvas_doc.delete_node(&nid_del);
+                                                                    s.persist_workspace();
+                                                                })
+                                                            });
+                                                        });
+                                                    });
+                                            });
+                                    });
+                            }
                         });
                 });
-            }
         })
         .item(move || {
             spacer().modifier(Modifier::new().height(Dp(84.0)));

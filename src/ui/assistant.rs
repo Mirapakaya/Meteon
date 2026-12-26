@@ -25,7 +25,7 @@ use tessera_ui::{Dp, Modifier, State, tessera};
 
 #[tessera]
 pub fn assistant_sheet(app: State<AppState>, palette: Palette) {
-    let (open, enabled, draft, consent, provider, messages) = app.with(|s| {
+    let (open, enabled, draft, consent, provider, messages, in_flight) = app.with(|s| {
         (
             s.assistant_open,
             s.prefs.assistant_enabled,
@@ -33,6 +33,7 @@ pub fn assistant_sheet(app: State<AppState>, palette: Palette) {
             s.assistant.pending_consent.clone(),
             s.selected_ai_provider,
             s.assistant.messages.clone(),
+            s.assistant_in_flight,
         )
     });
     if !open {
@@ -143,11 +144,27 @@ pub fn assistant_sheet(app: State<AppState>, palette: Palette) {
                                         app.with_mut(|s| s.preview_assistant_share())
                                     })
                                     .child(move || {
-                                        text("Review context & confirm")
+                                        text(if in_flight { "Waiting for reply..." } else { "Review context & confirm" })
                                             .size(TEXT_SMALL)
                                             .color(palette.bg);
                                     });
 
+                                spacer().modifier(Modifier::new().height(SPACE_XS));
+                                row().children(move || {
+                                    if in_flight {
+                                        action_pill("Check reply".to_string(), true, palette).on_click(move || {
+                                            app.with_mut(|s| s.poll_ai_worker())
+                                        });
+                                        spacer().modifier(Modifier::new().width(SPACE_XS));
+                                        action_pill("Cancel".to_string(), false, palette).on_click(move || {
+                                            app.with_mut(|s| s.cancel_ai_worker())
+                                        });
+                                    } else {
+                                        action_pill("Clear history".to_string(), false, palette).on_click(move || {
+                                            app.with_mut(|s| s.clear_ai_history())
+                                        });
+                                    }
+                                });
                                 if let Some(preview) = consent {
                                     spacer().modifier(Modifier::new().height(SPACE_SM));
                                     card_container(palette).child(move || {
