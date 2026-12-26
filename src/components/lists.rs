@@ -69,7 +69,7 @@ pub fn section_header(
                     .style(SurfaceStyle::Filled {
                         color: Color::TRANSPARENT,
                     })
-                    .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                    .shape(Shape::Ellipse)
                     .content_alignment(Alignment::Center)
                     .accessibility_label("More options")
                     .on_click(move || cb.call())
@@ -141,7 +141,7 @@ pub fn list_row(
                                 })
                                 .content_alignment(Alignment::Center)
                                 .child(move || {
-                                    txt(em.clone(), 17.0, 400, fg, scale).single_line(true);
+                                    icon_vec(icons::icon_for_emoji(&em), ICON_SIZE, fg);
                                 });
                             spacer().modifier(Modifier::new().width(ROW_ICON_GAP));
                         } else if let Some(svg) = leading_svg {
@@ -244,7 +244,7 @@ pub fn tree_row(
                 if let Some(em) = emoji.clone()
                     && !em.trim().is_empty()
                 {
-                    txt(em, 17.0, 400, p.text, scale).single_line(true);
+                    icon_vec(icons::icon_for_emoji(&em), ICON_SIZE, p.text_muted);
                 } else {
                     icon_vec(icons::FILE_TEXT, ICON_SIZE, p.text_muted);
                 }
@@ -320,7 +320,7 @@ pub fn recent_card(
                         if let Some(em) = emoji.clone()
                             && !em.trim().is_empty()
                         {
-                            txt(em, 22.0, 400, p.text, scale).single_line(true);
+                            icon_vec(icons::icon_for_emoji(&em), Dp(22.0), p.text);
                         } else {
                             icon_vec(icons::FILE_TEXT, ICON_SIZE, p.text_muted);
                         }

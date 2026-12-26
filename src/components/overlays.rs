@@ -57,7 +57,7 @@ pub fn bottom_sheet(
                                     surface()
                                         .modifier(Modifier::new().size(HANDLE_W, HANDLE_H))
                                         .style(SurfaceStyle::Filled { color: p.divider })
-                                        .shape(Shape::rounded_rectangle(RADIUS_PILL));
+                                        .shape(Shape::rounded_rectangle(Dp(2.0)));
                                 });
                             if let Some(t) = title.clone() {
                                 row()

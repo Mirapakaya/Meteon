@@ -191,19 +191,19 @@ jobs:
 
           if grep -q "org.phireox.meteon" emulator-focus.txt; then
             # S07 New menu popover (bottom-right New circle)
-            adb shell input tap 970 2240; sleep 1.2; shot s07-new-menu
-            adb shell input keyevent 4; sleep 0.8
+            adb shell input tap 970 2240; sleep 1.6; shot s07-new-menu
+            adb shell input keyevent 4; sleep 1.8
             # S08 Workspace menu popover (top-left Avatar circle)
             adb shell input tap 95 211; sleep 1.2; shot s08-workspace-menu
             # S44 Settings (second row inside Workspace menu)
-            adb shell input tap 240 500; sleep 1.4; shot s44-settings
-            adb shell input keyevent 4; sleep 0.8
+            adb shell input tap 240 500; sleep 1.6; shot s44-settings
+            adb shell input keyevent 4; sleep 1.8
             # S09 Search (bottom-left Search circle)
             adb shell input tap 110 2240; sleep 1.4; shot s09-search
             # S10 Search filters sheet (sliders inside bottom bar)
             adb shell input tap 840 2240; sleep 1.2; shot s10-search-filters
-            adb shell input keyevent 4; sleep 0.8
-            adb shell input keyevent 4; sleep 0.8
+            adb shell input keyevent 4; sleep 1.8
+            adb shell input keyevent 4; sleep 1.8
             # S40 Assistant sheet (center Ask pill)
             adb shell input tap 540 2240; sleep 1.4; shot s40-assistant
             adb shell input keyevent 4; sleep 0.8
@@ -220,9 +220,9 @@ jobs:
             adb shell input tap 1000 211; sleep 1.4; shot s20-page-actions
             adb shell input keyevent 4; sleep 0.8
             adb shell input keyevent 4; sleep 0.8
-            # Dark mode check on Home
+            # Dark mode check on Home (wait >2s for JNI night-mode cache refresh)
             adb shell cmd uimode night yes || true
-            sleep 2.0
+            sleep 3.5
             shot s06-home-dark
           else
             echo "WARNING: org.phireox.meteon is NOT focused; skipping taps"

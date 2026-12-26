@@ -15,6 +15,7 @@ use tessera_components::{
     flow_row::flow_row,
     md3::{
         lazy_list::lazy_column,
+        scrollable::ScrollBarBehavior,
         surface::{SurfaceStyle, surface},
     },
     row::row,
@@ -511,6 +512,8 @@ pub fn templates_screen(app: State<AppState>, p: Palette, scale: f32) {
             .count()
     });
     let _ = lazy_column()
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .scrollbar_behavior(ScrollBarBehavior::Hidden)
         .modifier(Modifier::new().fill_max_size())
         .content_padding(EDGE)
         .item_spacing(SPACE_12)

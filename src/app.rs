@@ -302,7 +302,7 @@ pub fn app() {
                                             .align(Alignment::BottomCenter),
                                     )
                                     .style(SurfaceStyle::Filled {
-                                        color: Color::new(p.bg.r, p.bg.g, p.bg.b, 0.88),
+                                        color: Color::new(p.bg.r, p.bg.g, p.bg.b, 0.96),
                                     })
                                     .child(move || {
                                         floating_dock(p, scale)

@@ -56,7 +56,7 @@ pub fn progress_bar(progress: f32, p: Palette) {
     surface()
         .modifier(Modifier::new().fill_max_width().height(Dp(4.0)))
         .style(SurfaceStyle::Filled { color: p.divider })
-        .shape(Shape::rounded_rectangle(RADIUS_PILL))
+        .shape(Shape::rounded_rectangle(Dp(2.0)))
         .content_alignment(Alignment::CenterStart)
         .child(move || {
             surface()
@@ -66,7 +66,7 @@ pub fn progress_bar(progress: f32, p: Palette) {
                         .height(Dp(4.0)),
                 )
                 .style(SurfaceStyle::Filled { color: p.text })
-                .shape(Shape::rounded_rectangle(RADIUS_PILL));
+                .shape(Shape::rounded_rectangle(Dp(2.0)));
         });
 }
 
@@ -78,5 +78,5 @@ pub fn spinner_dot(p: Palette) {
             color: p.accent,
             width: Dp(2.5),
         })
-        .shape(Shape::rounded_rectangle(RADIUS_PILL));
+        .shape(Shape::rounded_rectangle(Dp(2.0)));
 }

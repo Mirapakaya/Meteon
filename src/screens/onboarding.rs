@@ -67,7 +67,7 @@ pub fn create_profile_screen(app: State<AppState>, p: Palette, scale: f32) {
                                     border_color: p.divider,
                                     border_width: Dp(1.0),
                                 })
-                                .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                                .shape(Shape::Ellipse)
                                 .content_alignment(Alignment::Center)
                                 .child(move || {
                                     icon_vec(icons::SMILE, Dp(36.0), p.text_muted);

@@ -17,7 +17,7 @@ pub fn toggle_switch(checked: bool, p: Palette, on_toggle: Option<CallbackWith<b
     let mut s = surface()
         .modifier(Modifier::new().size(Dp(46.0), Dp(28.0)))
         .style(SurfaceStyle::Filled { color: track })
-        .shape(Shape::rounded_rectangle(RADIUS_PILL))
+        .shape(Shape::Ellipse)
         .content_alignment(if checked {
             Alignment::CenterEnd
         } else {
@@ -36,7 +36,7 @@ pub fn toggle_switch(checked: bool, p: Palette, on_toggle: Option<CallbackWith<b
                     .style(SurfaceStyle::Filled {
                         color: Color::new(1.0, 1.0, 1.0, 1.0),
                     })
-                    .shape(Shape::rounded_rectangle(RADIUS_PILL));
+                    .shape(Shape::Ellipse);
             });
     });
 }
@@ -53,7 +53,7 @@ pub fn radio_dot(selected: bool, p: Palette, on_click: Option<Callback>) {
                 width: Dp(1.5),
             }
         })
-        .shape(Shape::rounded_rectangle(RADIUS_PILL))
+        .shape(Shape::Ellipse)
         .content_alignment(Alignment::Center);
     if let Some(cb) = on_click {
         s = s.on_click(move || cb.call());
@@ -63,7 +63,7 @@ pub fn radio_dot(selected: bool, p: Palette, on_click: Option<Callback>) {
             surface()
                 .modifier(Modifier::new().size(Dp(8.0), Dp(8.0)))
                 .style(SurfaceStyle::Filled { color: p.on_accent })
-                .shape(Shape::rounded_rectangle(RADIUS_PILL));
+                .shape(Shape::Ellipse);
         }
     });
 }
@@ -150,7 +150,7 @@ pub fn chip(label: String, active: bool, p: Palette, scale: f32, on_click: Optio
             border_color: if active { p.accent } else { p.divider },
             border_width: Dp(1.0),
         })
-        .shape(Shape::rounded_rectangle(RADIUS_PILL))
+        .shape(Shape::Ellipse)
         .content_alignment(Alignment::Center);
     if let Some(cb) = on_click {
         s = s.on_click(move || cb.call());
@@ -181,7 +181,7 @@ pub fn status_pill(label: String, p: Palette, scale: f32) {
     surface()
         .modifier(Modifier::new().height(Dp(24.0)))
         .style(SurfaceStyle::Filled { color: bg })
-        .shape(Shape::rounded_rectangle(RADIUS_PILL))
+        .shape(Shape::Ellipse)
         .content_alignment(Alignment::Center)
         .child(move || {
             let label = label.clone();
@@ -205,7 +205,7 @@ pub fn avatar(initial: String, size: Dp, p: Palette, scale: f32, on_click: Optio
             border_color: p.divider,
             border_width: Dp(1.0),
         })
-        .shape(Shape::rounded_rectangle(RADIUS_PILL))
+        .shape(Shape::Ellipse)
         .content_alignment(Alignment::Center)
         .accessibility_label("Workspace menu");
     if let Some(cb) = on_click {

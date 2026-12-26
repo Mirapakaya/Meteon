@@ -5,6 +5,7 @@ use crate::components::*;
 use crate::design::icons;
 use crate::design::tokens::*;
 use meteon_core::{Route, search::search_pages};
+use tessera_components::md3::scrollable::ScrollBarBehavior;
 use tessera_components::{
     alignment::{Alignment, CrossAxisAlignment},
     boxed::boxed,
@@ -71,6 +72,8 @@ pub fn search_screen(app: State<AppState>, p: Palette, scale: f32) {
         .modifier(Modifier::new().fill_max_size())
         .children(move || {
             let _ = lazy_column()
+                .cross_axis_alignment(CrossAxisAlignment::Start)
+                .scrollbar_behavior(ScrollBarBehavior::Hidden)
                 .modifier(Modifier::new().fill_max_size())
                 .item_spacing(SPACE_4)
                 .item(move || {

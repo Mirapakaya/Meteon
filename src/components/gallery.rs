@@ -5,6 +5,7 @@ use crate::design::icons;
 use crate::design::tokens::*;
 use meteon_core::Route;
 use meteon_core::database::DatabaseViewKind;
+use tessera_components::md3::scrollable::ScrollBarBehavior;
 use tessera_components::{
     alignment::CrossAxisAlignment, column::column, md3::lazy_list::lazy_column, row::row,
     spacer::spacer,
@@ -15,6 +16,8 @@ use tessera_ui::{Callback, Dp, Modifier, tessera};
 #[tessera]
 pub fn component_gallery_screen(p: Palette, scale: f32, on_back: Option<Callback>) {
     let _ = lazy_column()
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .scrollbar_behavior(ScrollBarBehavior::Hidden)
         .modifier(Modifier::new().fill_max_size())
         .content_padding(EDGE)
         .item_spacing(SPACE_16)

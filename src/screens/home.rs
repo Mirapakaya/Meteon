@@ -5,8 +5,9 @@ use crate::components::*;
 use crate::design::icons;
 use crate::design::tokens::*;
 use meteon_core::{Route, SettingsTab, editor::BlockDoc};
+use tessera_components::md3::scrollable::ScrollBarBehavior;
 use tessera_components::{
-    alignment::Alignment,
+    alignment::{Alignment, CrossAxisAlignment},
     column::column,
     md3::lazy_list::{lazy_column, lazy_row},
     row::row,
@@ -47,6 +48,8 @@ fn sorted_live_pages(s: &AppState) -> Vec<PageRow> {
 #[tessera]
 pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
     let _ = lazy_column()
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .scrollbar_behavior(ScrollBarBehavior::Hidden)
         .modifier(Modifier::new().fill_max_size())
         .item_spacing(SPACE_4)
         .item(move || {
@@ -62,6 +65,7 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                             });
                         if rec_open {
                             let _ = lazy_row()
+                                .scrollbar_behavior(ScrollBarBehavior::Hidden)
                                 .modifier(
                                     Modifier::new()
                                         .fill_max_width()

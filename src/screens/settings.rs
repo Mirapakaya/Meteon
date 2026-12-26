@@ -5,6 +5,7 @@ use crate::components::*;
 use crate::design::icons;
 use crate::design::tokens::*;
 use meteon_core::{AppLanguage, Route, SettingsTab, ThemeMode};
+use tessera_components::md3::scrollable::ScrollBarBehavior;
 use tessera_components::{
     alignment::CrossAxisAlignment, column::column, md3::lazy_list::lazy_column, row::row,
     spacer::spacer,
@@ -59,6 +60,8 @@ pub fn settings_screen(app: State<AppState>, tab: SettingsTab, p: Palette, scale
             hline(p.divider);
 
             let _ = lazy_column()
+                .cross_axis_alignment(CrossAxisAlignment::Start)
+                .scrollbar_behavior(ScrollBarBehavior::Hidden)
                 .modifier(Modifier::new().fill_max_width().weight(1.0))
                 .content_padding(EDGE)
                 .item_spacing(SPACE_16)

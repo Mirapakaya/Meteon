@@ -99,7 +99,7 @@ pub fn compact_pill_button(
             border_color: if active { p.accent } else { p.divider },
             border_width: Dp(1.0),
         })
-        .shape(Shape::rounded_rectangle(RADIUS_PILL))
+        .shape(Shape::rounded_rectangle(Dp(16.0)))
         .content_alignment(Alignment::Center);
     if let Some(cb) = on_click {
         s = s.on_click(move || cb.call());
@@ -136,7 +136,7 @@ pub fn icon_circle(
     let mut s = surface()
         .modifier(Modifier::new().size(size, size))
         .style(SurfaceStyle::Filled { color: bg })
-        .shape(Shape::rounded_rectangle(RADIUS_PILL))
+        .shape(Shape::rounded_rectangle(Dp(16.0)))
         .content_alignment(Alignment::Center)
         .accessibility_label(label);
     if let Some(cb) = on_click {

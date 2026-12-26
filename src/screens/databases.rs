@@ -13,6 +13,7 @@ use tessera_components::{
     flow_row::flow_row,
     md3::{
         lazy_list::{lazy_column, lazy_row},
+        scrollable::ScrollBarBehavior,
         surface::{SurfaceStyle, surface},
     },
     row::row,
@@ -92,7 +93,7 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
         let k4 = db_key.clone();
         let k5 = db_key.clone();
 
-        let _ = lazy_column()
+        let _ = lazy_column().cross_axis_alignment(CrossAxisAlignment::Start).scrollbar_behavior(ScrollBarBehavior::Hidden)
             .modifier(Modifier::new().fill_max_size())
             .item_spacing(SPACE_8)
             .item(move || {
@@ -132,7 +133,7 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                         });
                     }
                     spacer().modifier(Modifier::new().height(SPACE_8));
-                    lazy_row().modifier(Modifier::new().fill_max_width()).item_spacing(SPACE_6).items(DatabaseViewKind::ALL.len(), move |i| {
+                    lazy_row().scrollbar_behavior(ScrollBarBehavior::Hidden).modifier(Modifier::new().fill_max_width()).item_spacing(SPACE_6).items(DatabaseViewKind::ALL.len(), move |i| {
                         let lay = DatabaseViewKind::ALL[i];
                         let k_t = k_tab.clone();
                         chip(lay.label().into(), lay == current_layout, p, scale).on_click(move || app.with_mut(|s| s.set_db_layout(&k_t, lay)));
@@ -194,7 +195,7 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                         }
                         DatabaseViewKind::Board => {
                             let k_b = k_v.clone();
-                            lazy_row().modifier(Modifier::new().fill_max_width()).item_spacing(SPACE_12).items(3, move |gi| {
+                            lazy_row().scrollbar_behavior(ScrollBarBehavior::Hidden).modifier(Modifier::new().fill_max_width()).item_spacing(SPACE_12).items(3, move |gi| {
                                 let grp = ["Planned", "In progress", "Done"][gi];
                                 let k_c = k_b.clone();
                                 surface().modifier(Modifier::new().width(Dp(230.0))).style(SurfaceStyle::FilledOutlined { fill_color: p.pill, border_color: p.divider, border_width: Dp(1.0) }).shape(Shape::rounded_rectangle(RADIUS_12)).child(move || {

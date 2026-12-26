@@ -11,6 +11,7 @@ use tessera_components::{
     column::column,
     md3::{
         lazy_list::{lazy_column, lazy_row},
+        scrollable::ScrollBarBehavior,
         surface::{SurfaceStyle, surface},
     },
     row::row,
@@ -59,7 +60,7 @@ pub fn assistant_sheet(app: State<AppState>, p: Palette, scale: f32) {
                             surface()
                                 .modifier(Modifier::new().size(HANDLE_W, HANDLE_H))
                                 .style(SurfaceStyle::Filled { color: p.divider })
-                                .shape(Shape::rounded_rectangle(RADIUS_PILL));
+                                .shape(Shape::rounded_rectangle(Dp(18.0)));
                         });
 
                     row()
@@ -124,7 +125,7 @@ pub fn assistant_sheet(app: State<AppState>, p: Palette, scale: f32) {
                             });
                     } else {
                         let msg_count = app.with(|s| s.assistant.messages.len());
-                        let _ = lazy_column()
+                        let _ = lazy_column().cross_axis_alignment(CrossAxisAlignment::Start).scrollbar_behavior(ScrollBarBehavior::Hidden)
                             .modifier(Modifier::new().fill_max_width().weight(1.0))
                             .content_padding(EDGE)
                             .item_spacing(SPACE_12)
@@ -171,7 +172,7 @@ pub fn assistant_sheet(app: State<AppState>, p: Palette, scale: f32) {
                         }
 
                         column().modifier(Modifier::new().fill_max_width().padding_all(EDGE)).children(move || {
-                            lazy_row()
+                            lazy_row().scrollbar_behavior(ScrollBarBehavior::Hidden)
                                 .modifier(Modifier::new().fill_max_width())
                                 .item_spacing(SPACE_6)
                                 .items(AiProvider::ALL.len(), move |i| {

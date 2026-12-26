@@ -117,7 +117,7 @@ pub fn search_field_bar(
                     border_color: p.divider,
                     border_width: Dp(1.0),
                 })
-                .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                .shape(Shape::rounded_rectangle(Dp(20.0)))
                 .child(move || {
                     let query = query.clone();
                     row()
@@ -157,7 +157,7 @@ pub fn search_field_bar(
                                     .style(SurfaceStyle::Filled {
                                         color: Color::TRANSPARENT,
                                     })
-                                    .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                                    .shape(Shape::rounded_rectangle(Dp(20.0)))
                                     .content_alignment(Alignment::Center)
                                     .accessibility_label("Search filters")
                                     .on_click(move || fcb.call())
@@ -177,7 +177,7 @@ pub fn search_field_bar(
                         border_color: p.divider,
                         border_width: Dp(1.0),
                     })
-                    .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                    .shape(Shape::rounded_rectangle(Dp(20.0)))
                     .content_alignment(Alignment::Center)
                     .accessibility_label("Close search")
                     .on_click(move || ccb.call())

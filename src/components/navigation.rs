@@ -45,10 +45,12 @@ pub fn top_pills(
             // Expanded Home pill (or round when inactive)
             let mut home_pill = surface()
                 .modifier(Modifier::new().height(TOP_PILL_H))
-                .style(SurfaceStyle::Filled {
-                    color: if is_home { p.pill_active } else { p.pill },
+                .style(SurfaceStyle::FilledOutlined {
+                    fill_color: if is_home { p.pill_active } else { p.pill },
+                    border_color: p.divider,
+                    border_width: Dp(1.0),
                 })
-                .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                .shape(Shape::rounded_rectangle(Dp(20.0)))
                 .content_alignment(Alignment::Center)
                 .accessibility_label("Home");
             if let Some(cb) = on_home {
@@ -78,8 +80,12 @@ pub fn top_pills(
             // Round Chats pill
             let mut chats = surface()
                 .modifier(Modifier::new().size(Dp(52.0), TOP_PILL_H))
-                .style(SurfaceStyle::Filled { color: p.pill })
-                .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                .style(SurfaceStyle::FilledOutlined {
+                    fill_color: p.pill,
+                    border_color: p.divider,
+                    border_width: Dp(1.0),
+                })
+                .shape(Shape::rounded_rectangle(Dp(20.0)))
                 .content_alignment(Alignment::Center)
                 .accessibility_label("Chats");
             if let Some(cb) = on_chats {
@@ -94,10 +100,12 @@ pub fn top_pills(
             // Round Inbox pill (with tiny red unread dot if unread > 0)
             let mut inbox = surface()
                 .modifier(Modifier::new().size(Dp(52.0), TOP_PILL_H))
-                .style(SurfaceStyle::Filled {
-                    color: if is_inbox { p.pill_active } else { p.pill },
+                .style(SurfaceStyle::FilledOutlined {
+                    fill_color: if is_inbox { p.pill_active } else { p.pill },
+                    border_color: p.divider,
+                    border_width: Dp(1.0),
                 })
-                .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                .shape(Shape::rounded_rectangle(Dp(20.0)))
                 .content_alignment(Alignment::Center)
                 .accessibility_label("Inbox");
             if let Some(cb) = on_inbox {
@@ -118,7 +126,7 @@ pub fn top_pills(
                                     .align(Alignment::TopEnd),
                             )
                             .style(SurfaceStyle::Filled { color: p.danger })
-                            .shape(Shape::rounded_rectangle(RADIUS_PILL));
+                            .shape(Shape::Ellipse);
                     }
                 });
             });
@@ -149,7 +157,7 @@ pub fn floating_dock(
                     border_color: p.divider,
                     border_width: Dp(1.0),
                 })
-                .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                .shape(Shape::Ellipse)
                 .content_alignment(Alignment::Center)
                 .accessibility_label("Search");
             if let Some(cb) = on_search {
@@ -168,7 +176,7 @@ pub fn floating_dock(
                     border_color: p.divider,
                     border_width: Dp(1.0),
                 })
-                .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                .shape(Shape::rounded_rectangle(Dp(24.0)))
                 .accessibility_label("Ask Assistant");
             if let Some(cb) = on_ask {
                 ask_btn = ask_btn.on_click(move || cb.call());
@@ -201,7 +209,7 @@ pub fn floating_dock(
                     border_color: p.divider,
                     border_width: Dp(1.0),
                 })
-                .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                .shape(Shape::Ellipse)
                 .content_alignment(Alignment::Center)
                 .accessibility_label("New");
             if let Some(cb) = on_new {
@@ -238,8 +246,12 @@ pub fn page_top_bar(
 
             let mut loc = surface()
                 .modifier(Modifier::new().height(Dp(32.0)))
-                .style(SurfaceStyle::Filled { color: p.pill })
-                .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                .style(SurfaceStyle::FilledOutlined {
+                    fill_color: p.pill,
+                    border_color: p.divider,
+                    border_width: Dp(1.0),
+                })
+                .shape(Shape::rounded_rectangle(Dp(20.0)))
                 .content_alignment(Alignment::Center);
             if let Some(cb) = on_location {
                 loc = loc.on_click(move || cb.call());

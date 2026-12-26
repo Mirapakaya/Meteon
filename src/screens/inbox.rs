@@ -4,6 +4,7 @@ use crate::app_state::AppState;
 use crate::components::*;
 use crate::design::icons;
 use crate::design::tokens::*;
+use tessera_components::md3::scrollable::ScrollBarBehavior;
 use tessera_components::{
     alignment::{Alignment, CrossAxisAlignment, MainAxisAlignment},
     boxed::boxed,
@@ -20,6 +21,8 @@ pub fn inbox_screen(app: State<AppState>, p: Palette, scale: f32) {
         .modifier(Modifier::new().fill_max_size())
         .children(move || {
             let _ = lazy_column()
+                .cross_axis_alignment(CrossAxisAlignment::Start)
+                .scrollbar_behavior(ScrollBarBehavior::Hidden)
                 .modifier(Modifier::new().fill_max_size())
                 .content_padding(EDGE)
                 .item_spacing(SPACE_12)

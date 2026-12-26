@@ -17,6 +17,7 @@ use tessera_components::{
     flow_row::flow_row,
     md3::{
         lazy_list::lazy_column,
+        scrollable::ScrollBarBehavior,
         surface::{SurfaceStyle, surface},
     },
     row::row,
@@ -87,7 +88,7 @@ pub fn page_screen(app: State<AppState>, page_id: String, p: Palette, scale: f32
                     let p_blk = p_col.clone();
                     let p_tb = p_col.clone();
 
-                    let _ = lazy_column()
+                    let _ = lazy_column().cross_axis_alignment(CrossAxisAlignment::Start).scrollbar_behavior(ScrollBarBehavior::Hidden)
                         .modifier(Modifier::new().fill_max_width().weight(1.0))
                         .item_spacing(SPACE_8)
                         .item(move || {

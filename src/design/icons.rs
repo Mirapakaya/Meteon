@@ -152,3 +152,23 @@ pub const VOLUME_2: &[u8] = include_bytes!("../../assets/icons/volume-2.svg");
 pub const X_CIRCLE: &[u8] = include_bytes!("../../assets/icons/x-circle.svg");
 pub const X: &[u8] = include_bytes!("../../assets/icons/x.svg");
 pub const ZAP: &[u8] = include_bytes!("../../assets/icons/zap.svg");
+
+/// Maps common emoji/symbol page icons to crisp Lucide vector SVGs so cards and rows
+/// never display blank boxes or ellipsis placeholders when a font lacks color emoji.
+pub fn icon_for_emoji(s: &str) -> &'static [u8] {
+    match s.trim() {
+        "✦" | "✨" | "🌟" | "⭐" => SPARKLES,
+        "✅" | "☑" | "☑\u{fe0f}" | "☐" | "✓" => CHECK_SQUARE,
+        "🎨" | "🖌" | "🖌\u{fe0f}" => PALETTE,
+        "📅" | "🗓" | "🗓\u{fe0f}" => CALENDAR,
+        "🗄" | "🗄\u{fe0f}" | "📊" | "📈" => DATABASE,
+        "💡" => SPARKLES,
+        "📁" | "📂" => FOLDER,
+        "🔒" => LOCK,
+        "🏷" | "🏷\u{fe0f}" => TAG,
+        "❤" | "❤\u{fe0f}" => HEART,
+        "🧭" | "🗺" | "🗺\u{fe0f}" => MAP_PIN,
+        "⚡" => ZAP,
+        _ => FILE_TEXT,
+    }
+}

@@ -11,6 +11,7 @@ use tessera_components::{
     flow_row::flow_row,
     md3::{
         lazy_list::lazy_row,
+        scrollable::ScrollBarBehavior,
         surface::{SurfaceStyle, surface},
     },
     row::row,
@@ -94,6 +95,7 @@ pub fn keyboard_toolbar(
                 .cross_axis_alignment(CrossAxisAlignment::Center)
                 .children(move || {
                     lazy_row()
+                        .scrollbar_behavior(ScrollBarBehavior::Hidden)
                         .modifier(Modifier::new().weight(1.0).fill_max_height())
                         .item_spacing(SPACE_4)
                         .items(items.len(), move |i| {
@@ -303,7 +305,7 @@ pub fn color_grid(p: Palette, scale: f32, on_pick: Option<CallbackWith<usize, ()
                             surface()
                                 .modifier(Modifier::new().size(Dp(12.0), Dp(12.0)))
                                 .style(SurfaceStyle::Filled { color })
-                                .shape(Shape::rounded_rectangle(RADIUS_PILL));
+                                .shape(Shape::Ellipse);
                             spacer().modifier(Modifier::new().width(SPACE_6));
                             txt(label.into(), FS_CAPTION, 500, p.text, scale)
                                 .family("Inter")
@@ -338,7 +340,7 @@ pub fn date_picker_grid(
                     let mut prev = surface()
                         .modifier(Modifier::new().size(Dp(32.0), Dp(32.0)))
                         .style(SurfaceStyle::Filled { color: p.pill })
-                        .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                        .shape(Shape::Ellipse)
                         .content_alignment(Alignment::Center);
                     if let Some(cb) = on_prev {
                         prev = prev.on_click(move || cb.call());
@@ -356,7 +358,7 @@ pub fn date_picker_grid(
                     let mut next = surface()
                         .modifier(Modifier::new().size(Dp(32.0), Dp(32.0)))
                         .style(SurfaceStyle::Filled { color: p.pill })
-                        .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                        .shape(Shape::Ellipse)
                         .content_alignment(Alignment::Center);
                     if let Some(cb) = on_next {
                         next = next.on_click(move || cb.call());
@@ -398,7 +400,7 @@ pub fn date_picker_grid(
                                     .style(SurfaceStyle::Filled {
                                         color: if is_sel { p.accent } else { Color::TRANSPARENT },
                                     })
-                                    .shape(Shape::rounded_rectangle(RADIUS_PILL))
+                                    .shape(Shape::Ellipse)
                                     .content_alignment(Alignment::Center);
                                 if let Some(cb) = on_pick {
                                     let iso2 = iso.clone();

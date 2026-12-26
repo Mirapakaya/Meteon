@@ -15,6 +15,7 @@ use tessera_components::{
     flow_row::flow_row,
     md3::{
         lazy_list::lazy_column,
+        scrollable::ScrollBarBehavior,
         surface::{SurfaceStyle, surface},
     },
     row::row,
@@ -44,6 +45,8 @@ fn tool_header(title: String, app: State<AppState>, p: Palette, scale: f32) {
 #[tessera]
 pub fn tasks_screen(app: State<AppState>, p: Palette, scale: f32) {
     let _ = lazy_column()
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .scrollbar_behavior(ScrollBarBehavior::Hidden)
         .modifier(Modifier::new().fill_max_size())
         .content_padding(EDGE)
         .item_spacing(SPACE_12)
@@ -190,6 +193,8 @@ pub fn tasks_screen(app: State<AppState>, p: Palette, scale: f32) {
 #[tessera]
 pub fn calendar_screen(app: State<AppState>, p: Palette, scale: f32) {
     let _ = lazy_column()
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .scrollbar_behavior(ScrollBarBehavior::Hidden)
         .modifier(Modifier::new().fill_max_size())
         .content_padding(EDGE)
         .item_spacing(SPACE_12)
@@ -238,6 +243,8 @@ pub fn calendar_screen(app: State<AppState>, p: Palette, scale: f32) {
 #[tessera]
 pub fn journal_screen(app: State<AppState>, p: Palette, scale: f32) {
     let _ = lazy_column()
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .scrollbar_behavior(ScrollBarBehavior::Hidden)
         .modifier(Modifier::new().fill_max_size())
         .content_padding(EDGE)
         .item_spacing(SPACE_12)
@@ -310,6 +317,8 @@ pub fn journal_screen(app: State<AppState>, p: Palette, scale: f32) {
 #[tessera]
 pub fn canvas_screen(app: State<AppState>, p: Palette, scale: f32) {
     let _ = lazy_column()
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .scrollbar_behavior(ScrollBarBehavior::Hidden)
         .modifier(Modifier::new().fill_max_size())
         .content_padding(EDGE)
         .item_spacing(SPACE_12)
@@ -401,6 +410,8 @@ pub fn canvas_screen(app: State<AppState>, p: Palette, scale: f32) {
 #[tessera]
 pub fn graph_screen(app: State<AppState>, p: Palette, scale: f32) {
     let _ = lazy_column()
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .scrollbar_behavior(ScrollBarBehavior::Hidden)
         .modifier(Modifier::new().fill_max_size())
         .content_padding(EDGE)
         .item_spacing(SPACE_12)
@@ -440,6 +451,8 @@ pub fn graph_screen(app: State<AppState>, p: Palette, scale: f32) {
 #[tessera]
 pub fn flashcards_screen(app: State<AppState>, p: Palette, scale: f32) {
     let _ = lazy_column()
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .scrollbar_behavior(ScrollBarBehavior::Hidden)
         .modifier(Modifier::new().fill_max_size())
         .content_padding(EDGE)
         .item_spacing(SPACE_12)
@@ -516,6 +529,8 @@ pub fn flashcards_screen(app: State<AppState>, p: Palette, scale: f32) {
 pub fn files_screen(app: State<AppState>, title: String, mode: u8, p: Palette, scale: f32) {
     let t_hdr = title.clone();
     let _ = lazy_column()
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .scrollbar_behavior(ScrollBarBehavior::Hidden)
         .modifier(Modifier::new().fill_max_size())
         .content_padding(EDGE)
         .item_spacing(SPACE_12)
@@ -582,6 +597,8 @@ pub fn simple_tool_screen(
     let t1 = title.clone();
     let t2 = title;
     let _ = lazy_column()
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .scrollbar_behavior(ScrollBarBehavior::Hidden)
         .modifier(Modifier::new().fill_max_size())
         .content_padding(EDGE)
         .item_spacing(SPACE_12)
@@ -592,6 +609,8 @@ pub fn simple_tool_screen(
 #[tessera]
 pub fn quick_capture_screen(app: State<AppState>, p: Palette, scale: f32) {
     let _ = lazy_column()
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .scrollbar_behavior(ScrollBarBehavior::Hidden)
         .modifier(Modifier::new().fill_max_size())
         .content_padding(EDGE)
         .item_spacing(SPACE_12)

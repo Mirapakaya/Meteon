@@ -31,14 +31,14 @@ pub struct Palette {
 impl Palette {
     pub const LIGHT: Palette = Palette {
         is_dark: false,
-        bg: Color::new(0.95597, 0.93869, 0.92158, 1.00),
+        bg: Color::new(0.92158, 0.91310, 0.89627, 1.00),
         page: Color::new(1.00000, 1.00000, 1.00000, 1.00),
         card: Color::new(1.00000, 1.00000, 1.00000, 1.00),
-        pill: Color::new(0.87137, 0.85499, 0.84687, 1.00),
-        pill_active: Color::new(0.79130, 0.76815, 0.73791, 1.00),
+        pill: Color::new(0.84687, 0.83077, 0.81485, 1.00),
+        pill_active: Color::new(0.77582, 0.75294, 0.73046, 1.00),
         text: Color::new(0.02519, 0.02519, 0.02416, 1.00),
         text_muted: Color::new(0.20508, 0.19462, 0.17789, 1.00),
-        divider: Color::new(0.81485, 0.79910, 0.77582, 1.00),
+        divider: Color::new(0.76815, 0.75294, 0.72306, 1.00),
         accent: Color::new(0.02029, 0.22697, 0.73046, 1.00),
         accent_soft: Color::new(0.02029, 0.22697, 0.73046, 0.12),
         danger: Color::new(0.78354, 0.12744, 0.09759, 1.00),
@@ -52,14 +52,14 @@ impl Palette {
 
     pub const DARK: Palette = Palette {
         is_dark: true,
-        bg: Color::new(0.01370, 0.01370, 0.01370, 1.00),
-        page: Color::new(0.01033, 0.01033, 0.01033, 1.00),
-        card: Color::new(0.02519, 0.02519, 0.02519, 1.00),
+        bg: Color::new(0.00913, 0.00913, 0.00913, 1.00),
+        page: Color::new(0.00913, 0.00913, 0.00913, 1.00),
+        card: Color::new(0.01764, 0.01764, 0.01764, 1.00),
         pill: Color::new(0.02519, 0.02519, 0.02519, 1.00),
-        pill_active: Color::new(0.04231, 0.04231, 0.04231, 1.00),
-        text: Color::new(0.80695, 0.80695, 0.79130, 1.00),
-        text_muted: Color::new(0.32778, 0.32314, 0.30947, 1.00),
-        divider: Color::new(0.03689, 0.03689, 0.03689, 1.00),
+        pill_active: Color::new(0.03955, 0.03955, 0.03955, 1.00),
+        text: Color::new(0.82279, 0.82279, 0.80695, 1.00),
+        text_muted: Color::new(0.35153, 0.34670, 0.33245, 1.00),
+        divider: Color::new(0.04519, 0.04519, 0.04519, 1.00),
         accent: Color::new(0.04519, 0.27468, 0.74540, 1.00),
         accent_soft: Color::new(0.04519, 0.27468, 0.74540, 0.20),
         danger: Color::new(0.78354, 0.12744, 0.09759, 1.00),
@@ -152,7 +152,7 @@ pub const RADIUS_4: Dp = Dp(4.0);
 pub const RADIUS_8: Dp = Dp(8.0);
 pub const RADIUS_12: Dp = Dp(12.0);
 pub const RADIUS_16: Dp = Dp(16.0);
-pub const RADIUS_PILL: Dp = Dp(999.0);
+pub const RADIUS_PILL: Dp = Dp(20.0);
 
 pub const FS_TITLE: f64 = 30.0;
 pub const FS_H1: f64 = 24.0;

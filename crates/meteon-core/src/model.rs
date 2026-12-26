@@ -165,7 +165,7 @@ impl Default for AppPreferences {
     fn default() -> Self {
         Self {
             profile: LocalProfile::default(),
-            theme: ThemeMode::Dark,
+            theme: ThemeMode::System,
             accent_hex: "#529CCA".to_string(),
             font: ReadingFont::Sans,
             text_scale: 1.0,

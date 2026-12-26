@@ -118,7 +118,7 @@ pub fn system_is_dark() -> bool {
         use std::time::{Duration, Instant};
         static CACHE: OnceLock<Mutex<(Instant, bool)>> = OnceLock::new();
         let lock = CACHE.get_or_init(|| {
-            let val = android_is_night_mode().unwrap_or(true);
+            let val = android_is_night_mode().unwrap_or(false);
             Mutex::new((Instant::now(), val))
         });
         if let Ok(mut guard) = lock.lock() {
@@ -131,7 +131,7 @@ pub fn system_is_dark() -> bool {
             return guard.1;
         }
     }
-    true
+    false
 }
 
 /// Query the Android user's configured font scale (`Configuration.fontScale`) via JNI.
