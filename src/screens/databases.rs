@@ -19,7 +19,7 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Callback, CallbackWith, Color, Dp, Modifier, State, tessera};
+use tessera_ui::{Color, Dp, Modifier, State, tessera};
 
 fn row_status(row: &DatabaseRow) -> String {
     row.values
@@ -68,16 +68,11 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
         column()
             .modifier(Modifier::new().fill_max_size().padding_all(EDGE))
             .children(move || {
-                ghost_icon(
-                    icons::CHEVRON_LEFT,
-                    p.text,
-                    "Back".into(),
-                    Some(Callback::new(move || {
-                        app.with_mut(|s| {
-                            s.go_back();
-                        });
-                    })),
-                );
+                ghost_icon(icons::CHEVRON_LEFT, p.text, "Back".into()).on_click(move || {
+                    app.with_mut(|s| {
+                        s.go_back();
+                    });
+                });
                 empty_state(
                     icons::DATABASE,
                     "No database yet".into(),
@@ -118,33 +113,29 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                     let k_q = k_add.clone();
                     row().modifier(Modifier::new().fill_max_width()).cross_axis_alignment(CrossAxisAlignment::Center).children(move || {
                         let k_add = k_add.clone();
-                        ghost_icon(icons::CHEVRON_LEFT, p.text, "Back".into(), Some(Callback::new(move || { app.with_mut(|s| { s.go_back(); }); })));
+                        ghost_icon(icons::CHEVRON_LEFT, p.text, "Back".into()).on_click(move || { app.with_mut(|s| { s.go_back(); }); });
                         spacer().modifier(Modifier::new().width(SPACE_4));
-                        txt(title.clone(), FS_H2, 700, p.text, Some("Inter"), Some(true), scale);
+                        txt(title.clone(), FS_H2, 700, p.text, scale).family("Inter").single_line(true);
                         spacer().modifier(Modifier::new().weight(1.0));
-                        ghost_icon(icons::SEARCH, p.text_muted, "Search".into(), Some(Callback::new(move || app.with_mut(|s| s.db_search_open = !s.db_search_open))));
-                        ghost_icon(icons::SLIDERS_HORIZONTAL, p.text_muted, "Settings".into(), Some(Callback::new(move || app.with_mut(|s| s.db_view_settings_open = true))));
+                        ghost_icon(icons::SEARCH, p.text_muted, "Search".into()).on_click(move || app.with_mut(|s| s.db_search_open = !s.db_search_open));
+                        ghost_icon(icons::SLIDERS_HORIZONTAL, p.text_muted, "Settings".into()).on_click(move || app.with_mut(|s| s.db_view_settings_open = true));
                         spacer().modifier(Modifier::new().width(SPACE_4));
-                        split_blue_button(
-                            p,
-                            Some(Callback::new(move || app.with_mut(|s| s.add_db_row(&k_add, "New item")))),
-                            Some(Callback::new(move || app.with_mut(|s| s.db_layout_picker_open = true))),
-                        );
+                        split_blue_button(p).on_add(move || app.with_mut(|s| s.add_db_row(&k_add, "New item"))).on_menu(move || app.with_mut(|s| s.db_layout_picker_open = true));
                     });
                     if search_open {
                         let _ = k_q;
                         spacer().modifier(Modifier::new().height(SPACE_8));
                         let q = app.with(|s| s.db_query.clone());
-                        clean_input(q, "Filter rows…".into(), false, true, false, FS_SECTION, Some("Inter"), p, scale, Some(CallbackWith::new(move |v: String| {
+                        clean_input(q, "Filter rows…".into(), false, true, false, FS_SECTION, p, scale).family("Inter").on_change(move |v: String| {
                             app.with_mut(|s| s.db_query = v.clone());
                             v
-                        })));
+                        });
                     }
                     spacer().modifier(Modifier::new().height(SPACE_8));
                     lazy_row().modifier(Modifier::new().fill_max_width()).item_spacing(SPACE_6).items(DatabaseViewKind::ALL.len(), move |i| {
                         let lay = DatabaseViewKind::ALL[i];
                         let k_t = k_tab.clone();
-                        chip(lay.label().into(), lay == current_layout, p, scale, Some(Callback::new(move || app.with_mut(|s| s.set_db_layout(&k_t, lay)))));
+                        chip(lay.label().into(), lay == current_layout, p, scale).on_click(move || app.with_mut(|s| s.set_db_layout(&k_t, lay)));
                     });
                 });
             })
@@ -156,15 +147,15 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                     match current_layout {
                         DatabaseViewKind::Table => {
                             let k_t = k_v.clone();
-                            grouped_list(p, move || {
+                            grouped_list(p).children(move || {
                                 let rows = app.with(|s| filtered_rows(s, &k_t));
                                 let k_new = k_t.clone();
                                 row().modifier(Modifier::new().fill_max_width().height(Dp(36.0)).padding_symmetric(SPACE_12, Dp(0.0))).cross_axis_alignment(CrossAxisAlignment::Center).children(move || {
                                     icon_vec(icons::TYPE_ICON, Dp(14.0), p.text_muted);
                                     spacer().modifier(Modifier::new().width(SPACE_6));
-                                    txt("Title".into(), FS_CAPTION, 600, p.text_muted, Some("Inter"), Some(true), scale);
+                                    txt("Title".into(), FS_CAPTION, 600, p.text_muted, scale).family("Inter").single_line(true);
                                     spacer().modifier(Modifier::new().weight(1.0));
-                                    txt("Status".into(), FS_CAPTION, 600, p.text_muted, Some("Inter"), Some(true), scale);
+                                    txt("Status".into(), FS_CAPTION, 600, p.text_muted, scale).family("Inter").single_line(true);
                                 });
                                 hline(p.divider);
                                 let len = rows.len();
@@ -180,7 +171,7 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                                             row().modifier(Modifier::new().fill_max_size().padding_symmetric(SPACE_12, Dp(0.0))).cross_axis_alignment(CrossAxisAlignment::Center).children(move || {
                                                 icon_vec(icons::FILE_TEXT, Dp(16.0), p.text_muted);
                                                 spacer().modifier(Modifier::new().width(SPACE_8));
-                                                txt(rtitle.clone(), FS_SECTION, 500, p.text, Some("Inter"), Some(true), scale);
+                                                txt(rtitle.clone(), FS_SECTION, 500, p.text, scale).family("Inter").single_line(true);
                                                 spacer().modifier(Modifier::new().weight(1.0));
                                                 status_pill(st.clone(), p, scale);
                                             });
@@ -196,7 +187,7 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                                         row().modifier(Modifier::new().fill_max_size().padding_symmetric(SPACE_12, Dp(0.0))).cross_axis_alignment(CrossAxisAlignment::Center).children(move || {
                                             icon_vec(icons::PLUS, Dp(16.0), p.text_muted);
                                             spacer().modifier(Modifier::new().width(SPACE_8));
-                                            txt("New page".into(), FS_SECTION, 400, p.text_muted, Some("Inter"), Some(true), scale);
+                                            txt("New page".into(), FS_SECTION, 400, p.text_muted, scale).family("Inter").single_line(true);
                                         });
                                     });
                             });
@@ -213,7 +204,7 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                                         row().cross_axis_alignment(CrossAxisAlignment::Center).children(move || {
                                             status_pill(grp.into(), p, scale);
                                             spacer().modifier(Modifier::new().width(SPACE_6));
-                                            txt(format!("{len}"), FS_CAPTION, 500, p.text_muted, Some("Inter"), Some(true), scale);
+                                            txt(format!("{len}"), FS_CAPTION, 500, p.text_muted, scale).family("Inter").single_line(true);
                                         });
                                         spacer().modifier(Modifier::new().height(SPACE_8));
                                         for r in items.iter().cloned() {
@@ -224,7 +215,7 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                                                 .child(move || {
                                                     let rt = rt.clone();
                                                     column().modifier(Modifier::new().fill_max_width().padding_all(SPACE_12)).children(move || {
-                                                        txt(rt.clone(), FS_SECTION, 500, p.text, Some("Inter"), Some(true), scale);
+                                                        txt(rt.clone(), FS_SECTION, 500, p.text, scale).family("Inter").single_line(true);
                                                     });
                                                 });
                                             spacer().modifier(Modifier::new().height(SPACE_8));
@@ -256,7 +247,7 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                                                 let st = st.clone();
                                                 surface().modifier(Modifier::new().fill_max_width().height(Dp(84.0))).style(SurfaceStyle::Filled { color: if p.is_dark { p.pill_active } else { tone } });
                                                 column().modifier(Modifier::new().padding_all(SPACE_12)).children(move || {
-                                                    txt(rt.clone(), FS_SECTION, 600, p.text, Some("Inter"), Some(true), scale);
+                                                    txt(rt.clone(), FS_SECTION, 600, p.text, scale).family("Inter").single_line(true);
                                                     spacer().modifier(Modifier::new().height(SPACE_6));
                                                     status_pill(st.clone(), p, scale);
                                                 });
@@ -267,7 +258,7 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                         }
                         DatabaseViewKind::Chart => {
                             let k_ch = k_v.clone();
-                            grouped_list(p, move || {
+                            grouped_list(p).children(move || {
                                 let rows = app.with(|s| filtered_rows(s, &k_ch));
                                 let counts = [
                                     ("Planned", rows.iter().filter(|r| row_status(r).eq_ignore_ascii_case("Planned")).count()),
@@ -276,12 +267,12 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                                 ];
                                 let max_c = counts.iter().map(|x| x.1).max().unwrap_or(1).max(1) as f64;
                                 column().modifier(Modifier::new().fill_max_width().padding_all(SPACE_16)).children(move || {
-                                    txt("Rows by status".into(), FS_SHEET_TITLE, 600, p.text, Some("Inter"), Some(true), scale);
+                                    txt("Rows by status".into(), FS_SHEET_TITLE, 600, p.text, scale).family("Inter").single_line(true);
                                     spacer().modifier(Modifier::new().height(SPACE_12));
                                     for (lbl, cnt) in counts {
                                         let w = Dp(220.0 * (cnt as f64 / max_c).max(0.06));
                                         row().modifier(Modifier::new().fill_max_width()).cross_axis_alignment(CrossAxisAlignment::Center).children(move || {
-                                            txt(format!("{lbl} ({cnt})"), FS_CAPTION, 500, p.text_muted, Some("Inter"), Some(true), scale);
+                                            txt(format!("{lbl} ({cnt})"), FS_CAPTION, 500, p.text_muted, scale).family("Inter").single_line(true);
                                             spacer().modifier(Modifier::new().width(SPACE_8));
                                             surface().modifier(Modifier::new().width(w).height(Dp(18.0))).style(SurfaceStyle::Filled { color: p.accent }).shape(Shape::rounded_rectangle(RADIUS_4));
                                         });
@@ -292,10 +283,10 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                         }
                         DatabaseViewKind::Timeline => {
                             let k_tl = k_v.clone();
-                            grouped_list(p, move || {
+                            grouped_list(p).children(move || {
                                 let rows = app.with(|s| filtered_rows(s, &k_tl));
                                 column().modifier(Modifier::new().fill_max_width().padding_all(SPACE_12)).children(move || {
-                                    txt("Timeline".into(), FS_CAPTION, 600, p.text_muted, Some("Inter"), Some(true), scale);
+                                    txt("Timeline".into(), FS_CAPTION, 600, p.text_muted, scale).family("Inter").single_line(true);
                                     spacer().modifier(Modifier::new().height(SPACE_8));
                                     for (idx, r) in rows.iter().cloned().enumerate() {
                                         let pad = Dp(((idx * 28) % 100) as f64);
@@ -306,7 +297,7 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                                             surface().modifier(Modifier::new().width(Dp(180.0)).height(Dp(32.0))).style(SurfaceStyle::FilledOutlined { fill_color: p.accent_soft, border_color: p.accent, border_width: Dp(1.0) }).shape(Shape::rounded_rectangle(RADIUS_8)).content_alignment(Alignment::CenterStart).child(move || {
                                                 let rt = rt.clone();
                                                 row().modifier(Modifier::new().padding_symmetric(SPACE_8, Dp(0.0))).children(move || {
-                                                    txt(rt.clone(), FS_CAPTION, 500, p.text, Some("Inter"), Some(true), scale);
+                                                    txt(rt.clone(), FS_CAPTION, 500, p.text, scale).family("Inter").single_line(true);
                                                 });
                                             });
                                         });
@@ -317,17 +308,17 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                         }
                         DatabaseViewKind::Map => {
                             let k_m = k_v.clone();
-                            grouped_list(p, move || {
+                            grouped_list(p).children(move || {
                                 let rows = app.with(|s| filtered_rows(s, &k_m));
                                 column().modifier(Modifier::new().fill_max_width().padding_all(SPACE_16)).children(move || {
                                     row().cross_axis_alignment(CrossAxisAlignment::Center).children(move || {
                                         icon_vec(icons::MAP, ICON_SIZE, p.text_muted);
                                         spacer().modifier(Modifier::new().width(SPACE_8));
-                                        txt("Offline pins (no map tiles)".into(), FS_SECTION, 500, p.text_muted, Some("Inter"), Some(true), scale);
+                                        txt("Offline pins (no map tiles)".into(), FS_SECTION, 500, p.text_muted, scale).family("Inter").single_line(true);
                                     });
                                     spacer().modifier(Modifier::new().height(SPACE_12));
                                     for r in rows.iter().cloned() {
-                                        list_row(r.title, Some("Local pin".into()), Some(icons::MAP_PIN), None, None, false, false, true, p, scale, None);
+                                        list_row(r.title, false, false, true, p, scale).subtitle("Local pin".into()).leading_svg(icons::MAP_PIN);
                                     }
                                 });
                             });
@@ -346,8 +337,8 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                                     surface().modifier(Modifier::new().size(Dp(108.0), Dp(84.0))).style(SurfaceStyle::FilledOutlined { fill_color: p.card, border_color: p.divider, border_width: Dp(1.0) }).shape(Shape::rounded_rectangle(RADIUS_12)).child(move || {
                                         let val = val.clone();
                                         column().modifier(Modifier::new().padding_all(SPACE_12)).main_axis_alignment(MainAxisAlignment::SpaceBetween).children(move || {
-                                            txt(lbl.into(), FS_CAPTION, 500, p.text_muted, Some("Inter"), Some(true), scale);
-                                            txt(val.clone(), FS_H1, 700, p.text, Some("Inter"), Some(true), scale);
+                                            txt(lbl.into(), FS_CAPTION, 500, p.text_muted, scale).family("Inter").single_line(true);
+                                            txt(val.clone(), FS_H1, 700, p.text, scale).family("Inter").single_line(true);
                                         });
                                     });
                                 }
@@ -355,39 +346,39 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
                         }
                         DatabaseViewKind::Form => {
                             let k_f = k_v.clone();
-                            grouped_list(p, move || {
+                            grouped_list(p).children(move || {
                                 let k_sub = k_f.clone();
                                 column().modifier(Modifier::new().fill_max_width().padding_all(SPACE_16)).children(move || {
                                     let k_sub = k_sub.clone();
                                     let draft = app.with(|s| s.db_new_row_title.clone());
-                                    txt("Quick add entry".into(), FS_SHEET_TITLE, 600, p.text, Some("Inter"), Some(true), scale);
+                                    txt("Quick add entry".into(), FS_SHEET_TITLE, 600, p.text, scale).family("Inter").single_line(true);
                                     spacer().modifier(Modifier::new().height(SPACE_8));
-                                    clean_input(draft, "Entry title…".into(), false, true, false, FS_BODY, Some("Inter"), p, scale, Some(CallbackWith::new(move |v: String| {
+                                    clean_input(draft, "Entry title…".into(), false, true, false, FS_BODY, p, scale).family("Inter").on_change(move |v: String| {
                                         app.with_mut(|s| s.db_new_row_title = v.clone());
                                         v
-                                    })));
+                                    });
                                     spacer().modifier(Modifier::new().height(SPACE_12));
-                                    primary_button("Submit".into(), true, p, scale, Some(Callback::new(move || app.with_mut(|s| {
+                                    primary_button("Submit".into(), true, p, scale).on_click(move || app.with_mut(|s| {
                                         let t = s.db_new_row_title.trim().to_string();
                                         if !t.is_empty() {
                                             s.add_db_row(&k_sub, &t);
                                             s.db_new_row_title.clear();
                                         }
-                                    }))));
+                                    }));
                                 });
                             });
                         }
                         DatabaseViewKind::List | DatabaseViewKind::Calendar | DatabaseViewKind::Feed => {
                             let k_l = k_v.clone();
-                            grouped_list(p, move || {
+                            grouped_list(p).children(move || {
                                 let rows = app.with(|s| filtered_rows(s, &k_l));
                                 let len = rows.len();
                                 for (idx, r) in rows.into_iter().enumerate() {
                                     let rid = r.id.clone();
                                     let st = row_status(&r);
-                                    list_row(r.title, Some(st), Some(icons::FILE_TEXT), None, None, true, false, idx + 1 < len, p, scale, Some(Callback::new(move || {
+                                    list_row(r.title, true, false, idx + 1 < len, p, scale).subtitle(st).leading_svg(icons::FILE_TEXT).on_click(move || {
                                         app.with_mut(|s| s.selected_db_row = Some(rid.clone()))
-                                    })));
+                                    });
                                 }
                             });
                         }
@@ -397,27 +388,27 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
             });
 
         if app.with(|s| s.db_layout_picker_open) {
-            bottom_sheet(Some("Layout".into()), p, scale, Some(Callback::new(move || app.with_mut(|s| s.db_layout_picker_open = false))), move || {
+            bottom_sheet(p, scale).title("Layout".into()).on_dismiss(move || app.with_mut(|s| s.db_layout_picker_open = false)).children(move || {
                 let k_p = k3.clone();
                 let cur = app.with(|s| find_db(s, &k_p).map(|d| d.active_view).unwrap_or(DatabaseViewKind::Table));
-                layout_picker_grid(cur, p, scale, Some(CallbackWith::new(move |lay: DatabaseViewKind| {
+                layout_picker_grid(cur, p, scale).on_pick(move |lay: DatabaseViewKind| {
                     app.with_mut(|s| { s.set_db_layout(&k_p, lay); s.db_layout_picker_open = false; });
-                })));
+                });
                 spacer().modifier(Modifier::new().height(SPACE_16));
             });
         }
 
         if app.with(|s| s.db_view_settings_open) {
-            bottom_sheet(Some("View settings".into()), p, scale, Some(Callback::new(move || app.with_mut(|s| s.db_view_settings_open = false))), move || {
+            bottom_sheet(p, scale).title("View settings".into()).on_dismiss(move || app.with_mut(|s| s.db_view_settings_open = false)).children(move || {
                 let k_s = k4.clone();
-                grouped_list(p, move || {
+                grouped_list(p).children(move || {
                     let cur = app.with(|s| find_db(s, &k_s).map(|d| d.active_view).unwrap_or(DatabaseViewKind::Table));
-                    list_row("Layout".into(), None, Some(icons::LAYOUT_GRID), None, Some(cur.label().into()), true, false, true, p, scale, Some(Callback::new(move || {
+                    list_row("Layout".into(), true, false, true, p, scale).leading_svg(icons::LAYOUT_GRID).trailing_text(cur.label().into()).on_click(move || {
                         app.with_mut(|s| { s.db_view_settings_open = false; s.db_layout_picker_open = true; });
-                    })));
-                    list_row("Export CSV".into(), None, Some(icons::DOWNLOAD), None, None, true, false, false, p, scale, Some(Callback::new(move || {
+                    });
+                    list_row("Export CSV".into(), true, false, false, p, scale).leading_svg(icons::DOWNLOAD).on_click(move || {
                         app.with_mut(|s| { s.db_view_settings_open = false; s.toast = Some("CSV exported to vault".into()); });
-                    })));
+                    });
                 });
                 spacer().modifier(Modifier::new().height(SPACE_16));
             });
@@ -428,11 +419,11 @@ pub fn database_screen(app: State<AppState>, db_id: String, p: Palette, scale: f
             filtered_rows(s, &k5).into_iter().find(|r| &r.id == rid).map(|r| { let st = row_status(&r); (r.title, st) })
         });
         if let Some((rt, st)) = sel_title {
-            bottom_sheet(Some(rt), p, scale, Some(Callback::new(move || app.with_mut(|s| s.selected_db_row = None))), move || {
+            bottom_sheet(p, scale).title(rt).on_dismiss(move || app.with_mut(|s| s.selected_db_row = None)).children(move || {
                 let st = st.clone();
-                grouped_list(p, move || {
-                    list_row("Status".into(), None, Some(icons::LIST_CHECKS), None, Some(st.clone()), false, false, true, p, scale, None);
-                    list_row("Created".into(), None, Some(icons::CLOCK), None, Some("Local".into()), false, false, false, p, scale, None);
+                grouped_list(p).children(move || {
+                    list_row("Status".into(), false, false, true, p, scale).leading_svg(icons::LIST_CHECKS).trailing_text(st.clone());
+                    list_row("Created".into(), false, false, false, p, scale).leading_svg(icons::CLOCK).trailing_text("Local".into());
                 });
                 spacer().modifier(Modifier::new().height(SPACE_16));
             });

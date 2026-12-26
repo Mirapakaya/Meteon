@@ -12,7 +12,7 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::modifier::ModifierExt as _;
-use tessera_ui::{Callback, Dp, Modifier, State, tessera};
+use tessera_ui::{Dp, Modifier, State, tessera};
 
 #[tessera]
 pub fn inbox_screen(app: State<AppState>, p: Palette, scale: f32) {
@@ -29,40 +29,27 @@ pub fn inbox_screen(app: State<AppState>, p: Palette, scale: f32) {
                         .main_axis_alignment(MainAxisAlignment::SpaceBetween)
                         .cross_axis_alignment(CrossAxisAlignment::Center)
                         .children(move || {
-                            txt(
-                                "Inbox".into(),
-                                FS_TITLE,
-                                700,
-                                p.text,
-                                Some("Inter"),
-                                Some(true),
-                                scale,
-                            );
+                            txt("Inbox".into(), FS_TITLE, 700, p.text, scale)
+                                .family("Inter")
+                                .single_line(true);
                             row()
                                 .cross_axis_alignment(CrossAxisAlignment::Center)
                                 .children(move || {
-                                    ghost_icon(
-                                        icons::FILTER,
-                                        p.text_muted,
-                                        "Filter".into(),
-                                        Some(Callback::new(move || {
+                                    ghost_icon(icons::FILTER, p.text_muted, "Filter".into())
+                                        .on_click(move || {
                                             app.with_mut(|s| {
                                                 s.inbox_filter_open = !s.inbox_filter_open
                                             })
-                                        })),
-                                    );
-                                    text_action(
-                                        "Mark all read".into(),
-                                        p.accent,
-                                        scale,
-                                        Some(Callback::new(move || {
+                                        });
+                                    text_action("Mark all read".into(), p.accent, scale).on_click(
+                                        move || {
                                             app.with_mut(|s| {
                                                 for n in &mut s.notifications {
                                                     n.read = true;
                                                 }
                                                 s.persist_workspace();
                                             });
-                                        })),
+                                        },
                                     );
                                 });
                         });
@@ -88,7 +75,7 @@ pub fn inbox_screen(app: State<AppState>, p: Palette, scale: f32) {
                             scale,
                         );
                     } else {
-                        grouped_list(p, move || {
+                        grouped_list(p).children(move || {
                             let items = app.with(|s| {
                                 s.notifications
                                     .iter()
@@ -103,18 +90,15 @@ pub fn inbox_screen(app: State<AppState>, p: Palette, scale: f32) {
                             let len = items.len();
                             for (idx, n) in items.into_iter().enumerate() {
                                 let nid = n.id.clone();
-                                list_row(
-                                    n.title,
-                                    Some(n.body),
-                                    Some(if n.read { icons::BELL_OFF } else { icons::BELL }),
-                                    None,
-                                    if n.read { None } else { Some("New".into()) },
-                                    false,
-                                    false,
-                                    idx + 1 < len,
-                                    p,
-                                    scale,
-                                    Some(Callback::new(move || {
+                                list_row(n.title, false, false, idx + 1 < len, p, scale)
+                                    .subtitle(n.body)
+                                    .leading_svg(if n.read { icons::BELL_OFF } else { icons::BELL })
+                                    .trailing_text_optional(if n.read {
+                                        None
+                                    } else {
+                                        Some("New".into())
+                                    })
+                                    .on_click(move || {
                                         app.with_mut(|s| {
                                             if let Some(item) =
                                                 s.notifications.iter_mut().find(|x| x.id == nid)
@@ -123,8 +107,7 @@ pub fn inbox_screen(app: State<AppState>, p: Palette, scale: f32) {
                                             }
                                             s.persist_workspace();
                                         });
-                                    })),
-                                );
+                                    });
                             }
                         });
                     }
@@ -132,43 +115,25 @@ pub fn inbox_screen(app: State<AppState>, p: Palette, scale: f32) {
                 });
 
             if app.with(|s| s.inbox_filter_open) {
-                popover_card(
-                    Alignment::TopEnd,
-                    Dp(56.0),
-                    Dp(0.0),
-                    Dp(190.0),
-                    p,
-                    Some(Callback::new(move || {
-                        app.with_mut(|s| s.inbox_filter_open = false)
-                    })),
-                    move || {
+                popover_card(Alignment::TopEnd, Dp(56.0), Dp(0.0), Dp(190.0), p)
+                    .on_dismiss(move || app.with_mut(|s| s.inbox_filter_open = false))
+                    .children(move || {
                         let mode = app.with(|s| s.inbox_filter);
                         for (idx, lbl) in [(0, "All"), (1, "Unread"), (2, "Archived")] {
-                            list_row(
-                                lbl.into(),
-                                None,
-                                Some(if mode == idx {
+                            list_row(lbl.into(), false, false, idx < 2, p, scale)
+                                .leading_svg(if mode == idx {
                                     icons::CHECK
                                 } else {
                                     icons::INBOX
-                                }),
-                                None,
-                                None,
-                                false,
-                                false,
-                                idx < 2,
-                                p,
-                                scale,
-                                Some(Callback::new(move || {
+                                })
+                                .on_click(move || {
                                     app.with_mut(|s| {
                                         s.inbox_filter = idx;
                                         s.inbox_filter_open = false;
                                     })
-                                })),
-                            );
+                                });
                         }
-                    },
-                );
+                    });
             }
         });
 }

@@ -1,6 +1,7 @@
 //! EmptyState, Skeleton, ProgressBar, Spinner.
 
 use crate::components::primitives::{icon_vec, txt};
+use crate::design::icons::SvgBytes;
 use crate::design::tokens::*;
 use tessera_components::{
     alignment::{Alignment, CrossAxisAlignment, MainAxisAlignment},
@@ -9,9 +10,16 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Dp, Modifier};
+use tessera_ui::{Dp, Modifier, tessera};
 
-pub fn empty_state(svg: &'static [u8], title: String, subtitle: String, p: Palette, scale: f32) {
+#[tessera]
+pub fn empty_state(
+    #[prop(into)] svg: SvgBytes,
+    title: String,
+    subtitle: String,
+    p: Palette,
+    scale: f32,
+) {
     column()
         .modifier(
             Modifier::new()
@@ -21,30 +29,19 @@ pub fn empty_state(svg: &'static [u8], title: String, subtitle: String, p: Palet
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .main_axis_alignment(MainAxisAlignment::Center)
         .children(move || {
-            icon_vec(svg, Dp(36.0), p.text_muted);
+            icon_vec(svg.0, Dp(36.0), p.text_muted);
             spacer().modifier(Modifier::new().height(SPACE_12));
-            txt(
-                title.clone(),
-                FS_H3,
-                600,
-                p.text,
-                Some("Inter"),
-                Some(true),
-                scale,
-            );
+            txt(title.clone(), FS_H3, 600, p.text, scale)
+                .family("Inter")
+                .single_line(true);
             spacer().modifier(Modifier::new().height(SPACE_4));
-            txt(
-                subtitle.clone(),
-                FS_SECTION,
-                400,
-                p.text_muted,
-                Some("Inter"),
-                Some(false),
-                scale,
-            );
+            txt(subtitle.clone(), FS_SECTION, 400, p.text_muted, scale)
+                .family("Inter")
+                .single_line(false);
         });
 }
 
+#[tessera]
 pub fn skeleton_line(width_fraction: f32, height: Dp, p: Palette) {
     let w = Dp((320.0 * width_fraction.clamp(0.15, 1.0)) as f64);
     surface()
@@ -53,6 +50,7 @@ pub fn skeleton_line(width_fraction: f32, height: Dp, p: Palette) {
         .shape(Shape::rounded_rectangle(RADIUS_8));
 }
 
+#[tessera]
 pub fn progress_bar(progress: f32, p: Palette) {
     let pct = progress.clamp(0.0, 1.0);
     surface()
@@ -72,6 +70,7 @@ pub fn progress_bar(progress: f32, p: Palette) {
         });
 }
 
+#[tessera]
 pub fn spinner_dot(p: Palette) {
     surface()
         .modifier(Modifier::new().size(Dp(20.0), Dp(20.0)))

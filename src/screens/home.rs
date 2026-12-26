@@ -13,7 +13,7 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::modifier::ModifierExt as _;
-use tessera_ui::{Callback, Color, Dp, Modifier, State, tessera};
+use tessera_ui::{Color, Dp, Modifier, State, tessera};
 
 type PageRow = (String, String, Option<String>, Option<String>, bool);
 
@@ -55,16 +55,11 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                 column()
                     .modifier(Modifier::new().fill_max_width())
                     .children(move || {
-                        section_header(
-                            "Recents".into(),
-                            Some(rec_open),
-                            p,
-                            scale,
-                            Some(Callback::new(move || {
+                        section_header("Recents".into(), p, scale)
+                            .expanded(rec_open)
+                            .on_toggle(move || {
                                 app.with_mut(|s| s.home_recents_open = !s.home_recents_open)
-                            })),
-                            None,
-                        );
+                            });
                         if rec_open {
                             let _ = lazy_row()
                                 .modifier(
@@ -87,18 +82,13 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                                                 _ => Color::new(0.88, 0.85, 0.91, 1.0),
                                             }
                                         };
-                                        recent_card(
-                                            title,
-                                            em,
-                                            tone,
-                                            p,
-                                            scale,
-                                            Some(Callback::new(move || {
+                                        recent_card(title, tone, p, scale)
+                                            .emoji_optional(em)
+                                            .on_click(move || {
                                                 app.with_mut(|s| {
                                                     s.navigate(Route::Page(id.clone()))
                                                 })
-                                            })),
-                                        );
+                                            });
                                     }
                                 });
                             spacer().modifier(Modifier::new().height(SPACE_8));
@@ -121,31 +111,18 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                                 .filter(|x| x.4)
                                 .collect::<Vec<_>>()
                         });
-                        section_header(
-                            "Favorites".into(),
-                            Some(fav_open),
-                            p,
-                            scale,
-                            Some(Callback::new(move || {
+                        section_header("Favorites".into(), p, scale)
+                            .expanded(fav_open)
+                            .on_toggle(move || {
                                 app.with_mut(|s| s.home_favorites_open = !s.home_favorites_open)
-                            })),
-                            None,
-                        );
+                            });
                         if fav_open {
                             for (id, title, em, _, _) in favs {
-                                tree_row(
-                                    title,
-                                    em,
-                                    0,
-                                    false,
-                                    false,
-                                    p,
-                                    scale,
-                                    None,
-                                    Some(Callback::new(move || {
+                                tree_row(title, 0, false, false, p, scale)
+                                    .emoji_optional(em)
+                                    .on_open(move || {
                                         app.with_mut(|s| s.navigate(Route::Page(id.clone())))
-                                    })),
-                                );
+                                    });
                             }
                         }
                     });
@@ -163,18 +140,14 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                             s.databases.first().map(|d| (d.id.clone(), d.name.clone())),
                         )
                     });
-                    section_header(
-                        "Private".into(),
-                        Some(priv_open),
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+                    section_header("Private".into(), p, scale)
+                        .expanded(priv_open)
+                        .on_toggle(move || {
                             app.with_mut(|s| s.home_private_open = !s.home_private_open)
-                        })),
-                        Some(Callback::new(move || {
+                        })
+                        .on_more(move || {
                             app.with_mut(|s| s.home_sort_menu_open = !s.home_sort_menu_open)
-                        })),
-                    );
+                        });
                     if priv_open {
                         if tree_pages.is_empty() {
                             column()
@@ -184,23 +157,13 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                                         .padding_symmetric(EDGE, SPACE_12),
                                 )
                                 .children(move || {
-                                    txt(
-                                        "No pages yet".into(),
-                                        FS_BODY,
-                                        500,
-                                        p.text_muted,
-                                        Some("Inter"),
-                                        Some(true),
-                                        scale,
-                                    );
+                                    txt("No pages yet".into(), FS_BODY, 500, p.text_muted, scale)
+                                        .family("Inter")
+                                        .single_line(true);
                                     spacer().modifier(Modifier::new().height(SPACE_8));
                                     row().children(move || {
-                                        compact_pill_button(
-                                            "New page".into(),
-                                            false,
-                                            p,
-                                            scale,
-                                            Some(Callback::new(move || {
+                                        compact_pill_button("New page".into(), false, p, scale)
+                                            .on_click(move || {
                                                 app.with_mut(|s| {
                                                     s.create_page(
                                                         "Untitled",
@@ -208,17 +171,18 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                                                         BlockDoc::with_empty_paragraph(),
                                                     );
                                                 });
-                                            })),
-                                        );
+                                            });
                                         spacer().modifier(Modifier::new().width(SPACE_8));
                                         compact_pill_button(
                                             "Add starter pages".into(),
                                             false,
                                             p,
                                             scale,
-                                            Some(Callback::new(move || {
+                                        )
+                                        .on_click(
+                                            move || {
                                                 app.with_mut(|s| s.import_starter_workspace());
-                                            })),
+                                            },
                                         );
                                     });
                                 });
@@ -238,58 +202,31 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                                 let is_exp = expanded_ids.contains(&id);
                                 let id_t = id.clone();
                                 let id_o = id.clone();
-                                tree_row(
-                                    title,
-                                    em,
-                                    0,
-                                    has_ch,
-                                    is_exp,
-                                    p,
-                                    scale,
-                                    Some(Callback::new(move || {
-                                        app.with_mut(|s| s.toggle_tree_node(&id_t))
-                                    })),
-                                    Some(Callback::new(move || {
+                                tree_row(title, 0, has_ch, is_exp, p, scale)
+                                    .emoji_optional(em)
+                                    .on_toggle(move || app.with_mut(|s| s.toggle_tree_node(&id_t)))
+                                    .on_open(move || {
                                         app.with_mut(|s| s.navigate(Route::Page(id_o.clone())))
-                                    })),
-                                );
+                                    });
                                 if is_exp {
                                     for (cid, ctitle, cem, _, _) in children {
-                                        tree_row(
-                                            ctitle,
-                                            cem,
-                                            1,
-                                            false,
-                                            false,
-                                            p,
-                                            scale,
-                                            None,
-                                            Some(Callback::new(move || {
+                                        tree_row(ctitle, 1, false, false, p, scale)
+                                            .emoji_optional(cem)
+                                            .on_open(move || {
                                                 app.with_mut(|s| {
                                                     s.navigate(Route::Page(cid.clone()))
                                                 })
-                                            })),
-                                        );
+                                            });
                                     }
                                 }
                             }
                         }
                         if let Some((db_id, db_title)) = first_db {
-                            list_row(
-                                db_title,
-                                None,
-                                Some(icons::DATABASE),
-                                None,
-                                None,
-                                false,
-                                false,
-                                false,
-                                p,
-                                scale,
-                                Some(Callback::new(move || {
+                            list_row(db_title, false, false, false, p, scale)
+                                .leading_svg(icons::DATABASE)
+                                .on_click(move || {
                                     app.with_mut(|s| s.navigate(Route::Database(db_id.clone())))
-                                })),
-                            );
+                                });
                         }
                     }
                 });
@@ -300,16 +237,11 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                 .children(move || {
                     let tools_open = app.with(|s| s.home_tools_open);
                     spacer().modifier(Modifier::new().height(SPACE_8));
-                    section_header(
-                        "Tools".into(),
-                        Some(tools_open),
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+                    section_header("Tools".into(), p, scale)
+                        .expanded(tools_open)
+                        .on_toggle(move || {
                             app.with_mut(|s| s.home_tools_open = !s.home_tools_open)
-                        })),
-                        None,
-                    );
+                        });
                     if tools_open {
                         let tools: [(&'static str, &'static [u8], Route); 12] = [
                             ("Tasks", icons::CHECK_SQUARE, Route::Tasks),
@@ -334,21 +266,9 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                             ("Import & export", icons::DOWNLOAD, Route::ImportExport),
                         ];
                         for (lbl, svg, rt) in tools {
-                            list_row(
-                                lbl.into(),
-                                None,
-                                Some(svg),
-                                None,
-                                None,
-                                false,
-                                false,
-                                false,
-                                p,
-                                scale,
-                                Some(Callback::new(move || {
-                                    app.with_mut(|s| s.navigate(rt.clone()))
-                                })),
-                            );
+                            list_row(lbl.into(), false, false, false, p, scale)
+                                .leading_svg(svg)
+                                .on_click(move || app.with_mut(|s| s.navigate(rt.clone())));
                         }
                     }
                     spacer().modifier(Modifier::new().height(Dp(96.0)));
@@ -359,244 +279,115 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
 #[tessera]
 pub fn home_overlays(app: State<AppState>, p: Palette, scale: f32) {
     if app.with(|s| s.new_menu_open) {
-        popover_card(
-            Alignment::BottomEnd,
-            Dp(0.0),
-            Dp(76.0),
-            Dp(190.0),
-            p,
-            Some(Callback::new(move || {
-                app.with_mut(|s| s.new_menu_open = false)
-            })),
-            move || {
-                list_row(
-                    "Page".into(),
-                    None,
-                    Some(icons::FILE_TEXT),
-                    None,
-                    None,
-                    false,
-                    false,
-                    true,
-                    p,
-                    scale,
-                    Some(Callback::new(move || {
+        popover_card(Alignment::BottomEnd, Dp(0.0), Dp(76.0), Dp(190.0), p)
+            .on_dismiss(move || app.with_mut(|s| s.new_menu_open = false))
+            .children(move || {
+                list_row("Page".into(), false, false, true, p, scale)
+                    .leading_svg(icons::FILE_TEXT)
+                    .on_click(move || {
                         app.with_mut(|s| {
                             s.new_menu_open = false;
                             s.create_page("Untitled", None, BlockDoc::with_empty_paragraph());
                         });
-                    })),
-                );
-                list_row(
-                    "Chat".into(),
-                    None,
-                    Some(icons::MESSAGE_CIRCLE),
-                    None,
-                    None,
-                    false,
-                    false,
-                    false,
-                    p,
-                    scale,
-                    Some(Callback::new(move || {
+                    });
+                list_row("Chat".into(), false, false, false, p, scale)
+                    .leading_svg(icons::MESSAGE_CIRCLE)
+                    .on_click(move || {
                         app.with_mut(|s| {
                             s.new_menu_open = false;
                             s.start_new_chat();
                         });
-                    })),
-                );
-            },
-        );
+                    });
+            });
     }
 
     if app.with(|s| s.workspace_menu_open) {
-        popover_card(
-            Alignment::TopStart,
-            Dp(56.0),
-            Dp(0.0),
-            Dp(230.0),
-            p,
-            Some(Callback::new(move || {
-                app.with_mut(|s| s.workspace_menu_open = false)
-            })),
-            move || {
-                list_row(
-                    "Switch workspace".into(),
-                    None,
-                    Some(icons::ARROW_LEFT_RIGHT),
-                    None,
-                    None,
-                    false,
-                    false,
-                    true,
-                    p,
-                    scale,
-                    Some(Callback::new(move || {
+        popover_card(Alignment::TopStart, Dp(56.0), Dp(0.0), Dp(230.0), p)
+            .on_dismiss(move || app.with_mut(|s| s.workspace_menu_open = false))
+            .children(move || {
+                list_row("Switch workspace".into(), false, false, true, p, scale)
+                    .leading_svg(icons::ARROW_LEFT_RIGHT)
+                    .on_click(move || {
                         app.with_mut(|s| {
                             s.workspace_menu_open = false;
                             s.workspaces_sheet_open = true;
                         });
-                    })),
-                );
-                list_row(
-                    "Settings".into(),
-                    None,
-                    Some(icons::SETTINGS),
-                    None,
-                    None,
-                    false,
-                    false,
-                    false,
-                    p,
-                    scale,
-                    Some(Callback::new(move || {
+                    });
+                list_row("Settings".into(), false, false, false, p, scale)
+                    .leading_svg(icons::SETTINGS)
+                    .on_click(move || {
                         app.with_mut(|s| {
                             s.workspace_menu_open = false;
                             s.navigate(Route::Settings(SettingsTab::Index));
                         });
-                    })),
-                );
-                list_row(
-                    "Trash".into(),
-                    None,
-                    Some(icons::TRASH_2),
-                    None,
-                    None,
-                    false,
-                    false,
-                    false,
-                    p,
-                    scale,
-                    Some(Callback::new(move || {
+                    });
+                list_row("Trash".into(), false, false, false, p, scale)
+                    .leading_svg(icons::TRASH_2)
+                    .on_click(move || {
                         app.with_mut(|s| {
                             s.workspace_menu_open = false;
                             s.navigate(Route::Trash);
                         });
-                    })),
-                );
-                list_row(
-                    "Help".into(),
-                    None,
-                    Some(icons::HELP_CIRCLE),
-                    None,
-                    None,
-                    false,
-                    false,
-                    false,
-                    p,
-                    scale,
-                    Some(Callback::new(move || {
+                    });
+                list_row("Help".into(), false, false, false, p, scale)
+                    .leading_svg(icons::HELP_CIRCLE)
+                    .on_click(move || {
                         app.with_mut(|s| {
                             s.workspace_menu_open = false;
                             s.help_sheet_open = true;
                         });
-                    })),
-                );
-            },
-        );
+                    });
+            });
     }
 
     if app.with(|s| s.home_sort_menu_open) {
-        popover_card(
-            Alignment::TopEnd,
-            Dp(230.0),
-            Dp(0.0),
-            Dp(210.0),
-            p,
-            Some(Callback::new(move || {
-                app.with_mut(|s| s.home_sort_menu_open = false)
-            })),
-            move || {
+        popover_card(Alignment::TopEnd, Dp(230.0), Dp(0.0), Dp(210.0), p)
+            .on_dismiss(move || app.with_mut(|s| s.home_sort_menu_open = false))
+            .children(move || {
                 let sm = app.with(|s| s.home_sort_manual);
-                list_row(
-                    "Sort: Manual".into(),
-                    None,
-                    Some(if sm {
+                list_row("Sort: Manual".into(), false, false, true, p, scale)
+                    .leading_svg(if sm {
                         icons::CHECK
                     } else {
                         icons::ARROW_UP_DOWN
-                    }),
-                    None,
-                    None,
-                    false,
-                    false,
-                    true,
-                    p,
-                    scale,
-                    Some(Callback::new(move || {
+                    })
+                    .on_click(move || {
                         app.with_mut(|s| {
                             s.home_sort_manual = true;
                             s.home_sort_menu_open = false;
                         });
-                    })),
-                );
-                list_row(
-                    "Sort: Last edited".into(),
-                    None,
-                    Some(if !sm { icons::CHECK } else { icons::CLOCK }),
-                    None,
-                    None,
-                    false,
-                    false,
-                    false,
-                    p,
-                    scale,
-                    Some(Callback::new(move || {
+                    });
+                list_row("Sort: Last edited".into(), false, false, false, p, scale)
+                    .leading_svg(if !sm { icons::CHECK } else { icons::CLOCK })
+                    .on_click(move || {
                         app.with_mut(|s| {
                             s.home_sort_manual = false;
                             s.home_sort_menu_open = false;
                         });
-                    })),
-                );
-            },
-        );
+                    });
+            });
     }
 
     if app.with(|s| s.workspaces_sheet_open) {
-        bottom_sheet(
-            Some("Workspaces".into()),
-            p,
-            scale,
-            Some(Callback::new(move || {
-                app.with_mut(|s| s.workspaces_sheet_open = false)
-            })),
-            move || {
-                grouped_list(p, move || {
+        bottom_sheet(p, scale)
+            .title("Workspaces".into())
+            .on_dismiss(move || app.with_mut(|s| s.workspaces_sheet_open = false))
+            .children(move || {
+                grouped_list(p).children(move || {
                     let ws = app.with(|s| s.prefs.profile.workspace_name.clone());
-                    list_row(
-                        ws,
-                        Some("Local vault".into()),
-                        Some(icons::CHECK),
-                        None,
-                        None,
-                        false,
-                        false,
-                        true,
-                        p,
-                        scale,
-                        None,
-                    );
-                    list_row(
-                        "New workspace".into(),
-                        None,
-                        Some(icons::PLUS),
-                        None,
-                        None,
-                        true,
-                        false,
-                        false,
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+                    list_row(ws, false, false, true, p, scale)
+                        .subtitle("Local vault".into())
+                        .leading_svg(icons::CHECK);
+                    list_row("New workspace".into(), true, false, false, p, scale)
+                        .leading_svg(icons::PLUS)
+                        .on_click(move || {
                             app.with_mut(|s| {
                                 s.workspaces_sheet_open = false;
                                 s.navigate(Route::VaultManager);
                             });
-                        })),
-                    );
+                        });
                 });
                 spacer().modifier(Modifier::new().height(SPACE_16));
-            },
-        );
+            });
     }
 }

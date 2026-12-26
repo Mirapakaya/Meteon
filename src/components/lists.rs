@@ -11,8 +11,9 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Callback, Color, Dp, Modifier, RenderSlot};
+use tessera_ui::{Callback, Color, Dp, Modifier, RenderSlot, tessera};
 
+#[tessera]
 pub fn section_header(
     label: String,
     expanded: Option<bool>,
@@ -44,15 +45,9 @@ pub fn section_header(
                 row()
                     .cross_axis_alignment(CrossAxisAlignment::Center)
                     .children(move || {
-                        txt(
-                            label.clone(),
-                            FS_SECTION,
-                            500,
-                            p.text_muted,
-                            Some("Inter"),
-                            Some(true),
-                            scale,
-                        );
+                        txt(label.clone(), FS_SECTION, 500, p.text_muted, scale)
+                            .family("Inter")
+                            .single_line(true);
                         if let Some(is_exp) = expanded {
                             spacer().modifier(Modifier::new().width(SPACE_4));
                             icon_vec(
@@ -86,6 +81,7 @@ pub fn section_header(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[tessera]
 pub fn list_row(
     title: String,
     subtitle: Option<String>,
@@ -145,7 +141,7 @@ pub fn list_row(
                                 })
                                 .content_alignment(Alignment::Center)
                                 .child(move || {
-                                    txt(em.clone(), 17.0, 400, fg, None, Some(true), scale);
+                                    txt(em.clone(), 17.0, 400, fg, scale).single_line(true);
                                 });
                             spacer().modifier(Modifier::new().width(ROW_ICON_GAP));
                         } else if let Some(svg) = leading_svg {
@@ -156,40 +152,22 @@ pub fn list_row(
                         column()
                             .modifier(Modifier::new().weight(1.0))
                             .children(move || {
-                                txt(
-                                    title.clone(),
-                                    FS_BODY,
-                                    400,
-                                    fg,
-                                    Some("Inter"),
-                                    Some(true),
-                                    scale,
-                                );
+                                txt(title.clone(), FS_BODY, 400, fg, scale)
+                                    .family("Inter")
+                                    .single_line(true);
                                 if let Some(sub) = subtitle.clone() {
                                     spacer().modifier(Modifier::new().height(SPACE_2));
-                                    txt(
-                                        sub,
-                                        FS_CAPTION,
-                                        400,
-                                        p.text_muted,
-                                        Some("Inter"),
-                                        Some(true),
-                                        scale,
-                                    );
+                                    txt(sub, FS_CAPTION, 400, p.text_muted, scale)
+                                        .family("Inter")
+                                        .single_line(true);
                                 }
                             });
 
                         if let Some(tr) = trailing_text.clone() {
                             spacer().modifier(Modifier::new().width(SPACE_8));
-                            txt(
-                                tr,
-                                FS_SECTION,
-                                400,
-                                p.text_muted,
-                                Some("Inter"),
-                                Some(true),
-                                scale,
-                            );
+                            txt(tr, FS_SECTION, 400, p.text_muted, scale)
+                                .family("Inter")
+                                .single_line(true);
                         }
                         if show_chevron {
                             spacer().modifier(Modifier::new().width(SPACE_6));
@@ -204,6 +182,7 @@ pub fn list_row(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[tessera]
 pub fn tree_row(
     title: String,
     emoji: Option<String>,
@@ -265,26 +244,20 @@ pub fn tree_row(
                 if let Some(em) = emoji.clone()
                     && !em.trim().is_empty()
                 {
-                    txt(em, 17.0, 400, p.text, None, Some(true), scale);
+                    txt(em, 17.0, 400, p.text, scale).single_line(true);
                 } else {
                     icon_vec(icons::FILE_TEXT, ICON_SIZE, p.text_muted);
                 }
                 spacer().modifier(Modifier::new().width(SPACE_12));
-                txt(
-                    title.clone(),
-                    FS_BODY,
-                    400,
-                    p.text,
-                    Some("Inter"),
-                    Some(true),
-                    scale,
-                );
+                txt(title.clone(), FS_BODY, 400, p.text, scale)
+                    .family("Inter")
+                    .single_line(true);
             });
     });
 }
 
-pub fn grouped_list(p: Palette, children: impl Fn() + Send + Sync + 'static) {
-    let slot = RenderSlot::new(children);
+#[tessera]
+pub fn grouped_list(p: Palette, children: Option<RenderSlot>) {
     surface()
         .modifier(Modifier::new().fill_max_width())
         .style(SurfaceStyle::FilledOutlined {
@@ -296,10 +269,15 @@ pub fn grouped_list(p: Palette, children: impl Fn() + Send + Sync + 'static) {
         .child(move || {
             column()
                 .modifier(Modifier::new().fill_max_width())
-                .children(move || slot.render());
+                .children(move || {
+                    if let Some(c) = children {
+                        c.render();
+                    }
+                });
         });
 }
 
+#[tessera]
 pub fn recent_card(
     title: String,
     emoji: Option<String>,
@@ -342,19 +320,13 @@ pub fn recent_card(
                         if let Some(em) = emoji.clone()
                             && !em.trim().is_empty()
                         {
-                            txt(em, 22.0, 400, p.text, None, Some(true), scale);
+                            txt(em, 22.0, 400, p.text, scale).single_line(true);
                         } else {
                             icon_vec(icons::FILE_TEXT, ICON_SIZE, p.text_muted);
                         }
-                        txt(
-                            title.clone(),
-                            FS_SECTION,
-                            500,
-                            p.text,
-                            Some("Inter"),
-                            Some(true),
-                            scale,
-                        );
+                        txt(title.clone(), FS_SECTION, 500, p.text, scale)
+                            .family("Inter")
+                            .single_line(true);
                     });
             });
     });

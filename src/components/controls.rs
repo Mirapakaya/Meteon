@@ -9,8 +9,9 @@ use tessera_components::{
     row::row,
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Callback, CallbackWith, Color, Dp, Modifier};
+use tessera_ui::{Callback, CallbackWith, Color, Dp, Modifier, tessera};
 
+#[tessera]
 pub fn toggle_switch(checked: bool, p: Palette, on_toggle: Option<CallbackWith<bool, ()>>) {
     let track = if checked { p.accent } else { p.toggle_off };
     let mut s = surface()
@@ -40,6 +41,7 @@ pub fn toggle_switch(checked: bool, p: Palette, on_toggle: Option<CallbackWith<b
     });
 }
 
+#[tessera]
 pub fn radio_dot(selected: bool, p: Palette, on_click: Option<Callback>) {
     let mut s = surface()
         .modifier(Modifier::new().size(Dp(22.0), Dp(22.0)))
@@ -66,6 +68,7 @@ pub fn radio_dot(selected: bool, p: Palette, on_click: Option<Callback>) {
     });
 }
 
+#[tessera]
 pub fn check_box(checked: bool, p: Palette, on_click: Option<Callback>) {
     let mut s = surface()
         .modifier(Modifier::new().size(Dp(20.0), Dp(20.0)))
@@ -90,6 +93,7 @@ pub fn check_box(checked: bool, p: Palette, on_click: Option<Callback>) {
     });
 }
 
+#[tessera]
 pub fn segmented_control(
     labels: Vec<String>,
     selected: usize,
@@ -127,16 +131,17 @@ pub fn segmented_control(
                                 FS_SECTION,
                                 if is_sel { 600 } else { 500 },
                                 if is_sel { p.text } else { p.text_muted },
-                                Some("Inter"),
-                                Some(true),
                                 scale,
-                            );
+                            )
+                            .family("Inter")
+                            .single_line(true);
                         });
                     }
                 });
         });
 }
 
+#[tessera]
 pub fn chip(label: String, active: bool, p: Palette, scale: f32, on_click: Option<Callback>) {
     let mut s = surface()
         .modifier(Modifier::new().height(Dp(30.0)))
@@ -162,14 +167,15 @@ pub fn chip(label: String, active: bool, p: Palette, scale: f32, on_click: Optio
                     FS_CAPTION,
                     500,
                     if active { p.accent } else { p.text },
-                    Some("Inter"),
-                    Some(true),
                     scale,
-                );
+                )
+                .family("Inter")
+                .single_line(true);
             });
     });
 }
 
+#[tessera]
 pub fn status_pill(label: String, p: Palette, scale: f32) {
     let (bg, fg) = tag_colors(&label, p.is_dark);
     surface()
@@ -183,19 +189,14 @@ pub fn status_pill(label: String, p: Palette, scale: f32) {
                 .modifier(Modifier::new().padding_symmetric(SPACE_8, Dp(0.0)))
                 .cross_axis_alignment(CrossAxisAlignment::Center)
                 .children(move || {
-                    txt(
-                        label.clone(),
-                        FS_CAPTION,
-                        500,
-                        fg,
-                        Some("Inter"),
-                        Some(true),
-                        scale,
-                    );
+                    txt(label.clone(), FS_CAPTION, 500, fg, scale)
+                        .family("Inter")
+                        .single_line(true);
                 });
         });
 }
 
+#[tessera]
 pub fn avatar(initial: String, size: Dp, p: Palette, scale: f32, on_click: Option<Callback>) {
     let mut s = surface()
         .modifier(Modifier::new().size(size, size))
@@ -224,6 +225,8 @@ pub fn avatar(initial: String, size: Dp, p: Palette, scale: f32, on_click: Optio
                 .to_uppercase()
                 .to_string()
         };
-        txt(ch, fs, 600, p.text, Some("Inter"), Some(true), scale);
+        txt(ch, fs, 600, p.text, scale)
+            .family("Inter")
+            .single_line(true);
     });
 }

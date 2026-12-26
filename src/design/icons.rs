@@ -2,6 +2,15 @@
 //! Vendored Lucide line icons (ISC) and Meteon brand mark.
 //! Embedded directly so icons render on frame 0 with zero missing-asset failures.
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SvgBytes(pub &'static [u8]);
+
+impl From<&'static [u8]> for SvgBytes {
+    fn from(value: &'static [u8]) -> Self {
+        Self(value)
+    }
+}
+
 pub const METEON_MARK: &[u8] = include_bytes!("../../assets/brand/meteon-mark.svg");
 
 pub const ALERT_TRIANGLE: &[u8] = include_bytes!("../../assets/icons/alert-triangle.svg");

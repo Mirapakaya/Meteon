@@ -14,7 +14,7 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::modifier::ModifierExt as _;
-use tessera_ui::{Callback, CallbackWith, Dp, Modifier, State, tessera};
+use tessera_ui::{Dp, Modifier, State, tessera};
 
 fn collect_hits(s: &AppState) -> Vec<(String, String, Option<String>)> {
     let mut results: Vec<(String, String, Option<String>, i64, i64)> =
@@ -75,46 +75,26 @@ pub fn search_screen(app: State<AppState>, p: Palette, scale: f32) {
                 .item_spacing(SPACE_4)
                 .item(move || {
                     spacer().modifier(Modifier::new().height(SPACE_8));
-                    list_row(
-                        "Ask about your notes".into(),
-                        None,
-                        Some(icons::SPARKLES),
-                        None,
-                        None,
-                        true,
-                        false,
-                        true,
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
-                            app.with_mut(|s| s.assistant_open = true)
-                        })),
-                    );
+                    list_row("Ask about your notes".into(), true, false, true, p, scale)
+                        .leading_svg(icons::SPARKLES)
+                        .on_click(move || app.with_mut(|s| s.assistant_open = true));
                 })
                 .item(move || {
-                    section_header("Today".into(), None, p, scale, None, None);
+                    section_header("Today".into(), p, scale);
                 })
                 .items(hit_count, move |i| {
                     if let Some((id, title, em)) = app.with(|s| collect_hits(s).get(i).cloned()) {
-                        list_row(
-                            title,
-                            Some("in Private".into()),
-                            if em.is_none() {
+                        list_row(title, false, false, true, p, scale)
+                            .subtitle("in Private".into())
+                            .leading_svg_optional(if em.is_none() {
                                 Some(icons::FILE_TEXT)
                             } else {
                                 None
-                            },
-                            em,
-                            None,
-                            false,
-                            false,
-                            true,
-                            p,
-                            scale,
-                            Some(Callback::new(move || {
+                            })
+                            .leading_emoji_optional(em)
+                            .on_click(move || {
                                 app.with_mut(|s| s.navigate(Route::Page(id.clone())))
-                            })),
-                        );
+                            });
                     }
                 })
                 .item(move || {
@@ -129,34 +109,24 @@ pub fn search_screen(app: State<AppState>, p: Palette, scale: f32) {
                 )
                 .children(move || {
                     let query = app.with(|s| s.search_query.clone());
-                    search_field_bar(
-                        query,
-                        p,
-                        scale,
-                        Some(CallbackWith::new(move |v: String| {
+                    search_field_bar(query, p, scale)
+                        .on_change(move |v: String| {
                             app.with_mut(|s| s.search_query = v.clone());
                             v
-                        })),
-                        Some(Callback::new(move || {
-                            app.with_mut(|s| s.search_filters_open = true)
-                        })),
-                        Some(Callback::new(move || {
+                        })
+                        .on_filter(move || app.with_mut(|s| s.search_filters_open = true))
+                        .on_close(move || {
                             app.with_mut(|s| {
                                 s.go_back();
                             });
-                        })),
-                    );
+                        });
                 });
 
             if app.with(|s| s.search_filters_open) {
-                bottom_sheet(
-                    Some("Search filters".into()),
-                    p,
-                    scale,
-                    Some(Callback::new(move || {
-                        app.with_mut(|s| s.search_filters_open = false)
-                    })),
-                    move || {
+                bottom_sheet(p, scale)
+                    .title("Search filters".into())
+                    .on_dismiss(move || app.with_mut(|s| s.search_filters_open = false))
+                    .children(move || {
                         const OPTS: [&str; 5] = [
                             "Best match",
                             "Last edited: newest",
@@ -164,17 +134,11 @@ pub fn search_screen(app: State<AppState>, p: Palette, scale: f32) {
                             "Created: newest",
                             "Created: oldest",
                         ];
-                        txt(
-                            "Sort by".into(),
-                            FS_SECTION,
-                            500,
-                            p.text_muted,
-                            Some("Inter"),
-                            Some(true),
-                            scale,
-                        );
+                        txt("Sort by".into(), FS_SECTION, 500, p.text_muted, scale)
+                            .family("Inter")
+                            .single_line(true);
                         spacer().modifier(Modifier::new().height(SPACE_8));
-                        grouped_list(p, move || {
+                        grouped_list(p).children(move || {
                             let sort_mode = app.with(|s| s.search_sort);
                             for (i, lbl) in OPTS.iter().enumerate() {
                                 row()
@@ -186,23 +150,12 @@ pub fn search_screen(app: State<AppState>, p: Palette, scale: f32) {
                                     )
                                     .cross_axis_alignment(CrossAxisAlignment::Center)
                                     .children(move || {
-                                        txt(
-                                            (*lbl).to_string(),
-                                            FS_BODY,
-                                            400,
-                                            p.text,
-                                            Some("Inter"),
-                                            Some(true),
-                                            scale,
-                                        );
+                                        txt((*lbl).to_string(), FS_BODY, 400, p.text, scale)
+                                            .family("Inter")
+                                            .single_line(true);
                                         spacer().modifier(Modifier::new().weight(1.0));
-                                        radio_dot(
-                                            sort_mode == i,
-                                            p,
-                                            Some(Callback::new(move || {
-                                                app.with_mut(|s| s.search_sort = i)
-                                            })),
-                                        );
+                                        radio_dot(sort_mode == i, p)
+                                            .on_click(move || app.with_mut(|s| s.search_sort = i));
                                     });
                                 if i + 1 < OPTS.len() {
                                     hline_inset(p.divider, EDGE);
@@ -210,7 +163,7 @@ pub fn search_screen(app: State<AppState>, p: Palette, scale: f32) {
                             }
                         });
                         spacer().modifier(Modifier::new().height(SPACE_16));
-                        grouped_list(p, move || {
+                        grouped_list(p).children(move || {
                             let title_only = app.with(|s| s.search_title_only);
                             row()
                                 .modifier(
@@ -221,28 +174,17 @@ pub fn search_screen(app: State<AppState>, p: Palette, scale: f32) {
                                 )
                                 .cross_axis_alignment(CrossAxisAlignment::Center)
                                 .children(move || {
-                                    txt(
-                                        "Title only".into(),
-                                        FS_BODY,
-                                        400,
-                                        p.text,
-                                        Some("Inter"),
-                                        Some(true),
-                                        scale,
-                                    );
+                                    txt("Title only".into(), FS_BODY, 400, p.text, scale)
+                                        .family("Inter")
+                                        .single_line(true);
                                     spacer().modifier(Modifier::new().weight(1.0));
-                                    toggle_switch(
-                                        title_only,
-                                        p,
-                                        Some(CallbackWith::new(move |val: bool| {
-                                            app.with_mut(|s| s.search_title_only = val)
-                                        })),
-                                    );
+                                    toggle_switch(title_only, p).on_toggle(move |val: bool| {
+                                        app.with_mut(|s| s.search_title_only = val)
+                                    });
                                 });
                         });
                         spacer().modifier(Modifier::new().height(SPACE_16));
-                    },
-                );
+                    });
             }
         });
 }

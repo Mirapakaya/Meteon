@@ -13,8 +13,9 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Callback, CallbackWith, Color, Dp, Modifier};
+use tessera_ui::{Callback, CallbackWith, Color, Dp, Modifier, tessera};
 
+#[tessera]
 pub fn clean_input(
     value: String,
     placeholder: String,
@@ -54,6 +55,7 @@ pub fn clean_input(
     let _ = ti;
 }
 
+#[tessera]
 pub fn bare_input(
     value: String,
     placeholder: String,
@@ -90,6 +92,7 @@ pub fn bare_input(
     let _ = ti;
 }
 
+#[tessera]
 pub fn search_field_bar(
     query: String,
     p: Palette,

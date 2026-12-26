@@ -14,8 +14,9 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Callback, Dp, Modifier};
+use tessera_ui::{Callback, Dp, Modifier, tessera};
 
+#[tessera]
 pub fn top_pills(
     initial: String,
     route: Route,
@@ -38,7 +39,7 @@ pub fn top_pills(
         )
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .children(move || {
-            avatar(initial.clone(), TOP_PILL_H, p, scale, on_avatar);
+            avatar(initial.clone(), TOP_PILL_H, p, scale).on_click_optional(on_avatar);
             spacer().modifier(Modifier::new().width(TOP_PILL_GAP));
 
             // Expanded Home pill (or round when inactive)
@@ -65,15 +66,9 @@ pub fn top_pills(
                         );
                         if is_home {
                             spacer().modifier(Modifier::new().width(SPACE_8));
-                            txt(
-                                "Home".into(),
-                                FS_SECTION,
-                                600,
-                                p.text,
-                                Some("Inter"),
-                                Some(true),
-                                scale,
-                            );
+                            txt("Home".into(), FS_SECTION, 600, p.text, scale)
+                                .family("Inter")
+                                .single_line(true);
                         }
                     });
             });
@@ -130,6 +125,7 @@ pub fn top_pills(
         });
 }
 
+#[tessera]
 pub fn floating_dock(
     p: Palette,
     scale: f32,
@@ -188,15 +184,9 @@ pub fn floating_dock(
                     .children(move || {
                         icon_vec(icons::SPARKLES, Dp(18.0), p.text_muted);
                         spacer().modifier(Modifier::new().width(SPACE_8));
-                        txt(
-                            "Ask".into(),
-                            FS_BODY,
-                            400,
-                            p.text_muted,
-                            Some("Inter"),
-                            Some(true),
-                            scale,
-                        );
+                        txt("Ask".into(), FS_BODY, 400, p.text_muted, scale)
+                            .family("Inter")
+                            .single_line(true);
                         spacer().modifier(Modifier::new().weight(1.0));
                         icon_vec(icons::MIC, Dp(18.0), p.text_muted);
                     });
@@ -223,6 +213,7 @@ pub fn floating_dock(
         });
 }
 
+#[tessera]
 pub fn page_top_bar(
     location_label: String,
     locked: bool,
@@ -243,7 +234,7 @@ pub fn page_top_bar(
         .main_axis_alignment(MainAxisAlignment::SpaceBetween)
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .children(move || {
-            ghost_icon(icons::CHEVRON_LEFT, p.text, "Back".into(), on_back);
+            ghost_icon(icons::CHEVRON_LEFT, p.text, "Back".into()).on_click_optional(on_back);
 
             let mut loc = surface()
                 .modifier(Modifier::new().height(Dp(32.0)))
@@ -265,15 +256,9 @@ pub fn page_top_bar(
                             icon_vec(icons::LOCK, Dp(13.0), p.text_muted);
                             spacer().modifier(Modifier::new().width(SPACE_4));
                         }
-                        txt(
-                            location_label.clone(),
-                            FS_SECTION,
-                            500,
-                            p.text,
-                            Some("Inter"),
-                            Some(true),
-                            scale,
-                        );
+                        txt(location_label.clone(), FS_SECTION, 500, p.text, scale)
+                            .family("Inter")
+                            .single_line(true);
                         spacer().modifier(Modifier::new().width(SPACE_4));
                         icon_vec(icons::CHEVRON_RIGHT, Dp(13.0), p.text_muted);
                     });
@@ -282,8 +267,9 @@ pub fn page_top_bar(
             row()
                 .cross_axis_alignment(CrossAxisAlignment::Center)
                 .children(move || {
-                    ghost_icon(icons::SHARE, p.text, "Share".into(), on_share);
-                    ghost_icon(icons::MORE_HORIZONTAL, p.text, "Actions".into(), on_more);
+                    ghost_icon(icons::SHARE, p.text, "Share".into()).on_click_optional(on_share);
+                    ghost_icon(icons::MORE_HORIZONTAL, p.text, "Actions".into())
+                        .on_click_optional(on_more);
                 });
         });
 }

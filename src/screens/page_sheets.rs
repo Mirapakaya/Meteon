@@ -21,27 +21,23 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Callback, CallbackWith, Color, Dp, Modifier, State, tessera};
+use tessera_ui::{Color, Dp, Modifier, State, tessera};
 
 #[tessera]
 pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32) {
     if app.with(|s| s.page_actions_open) {
         let pid = page_id.clone();
-        bottom_sheet(
-            Some("Actions".into()),
-            p,
-            scale,
-            Some(Callback::new(move || {
-                app.with_mut(|s| s.page_actions_open = false)
-            })),
-            move || {
+        bottom_sheet(p, scale)
+            .title("Actions".into())
+            .on_dismiss(move || app.with_mut(|s| s.page_actions_open = false))
+            .children(move || {
                 let p_grp1 = pid.clone();
                 let p_grp2 = pid.clone();
                 let p_u = pid.clone();
                 let p_r = pid.clone();
                 let p_wc = pid.clone();
 
-                grouped_list(p, move || {
+                grouped_list(p).children(move || {
                     let font = app.with(|s| s.prefs.font);
                     row()
                         .modifier(
@@ -83,19 +79,19 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                                                     22.0,
                                                     600,
                                                     if sel { p.accent } else { p.text },
-                                                    Some(fam),
-                                                    Some(true),
                                                     scale,
-                                                );
+                                                )
+                                                .family(fam)
+                                                .single_line(true);
                                                 txt(
                                                     lbl.into(),
                                                     FS_CAPTION,
                                                     500,
                                                     if sel { p.accent } else { p.text_muted },
-                                                    Some("Inter"),
-                                                    Some(true),
                                                     scale,
-                                                );
+                                                )
+                                                .family("Inter")
+                                                .single_line(true);
                                             });
                                     });
                             }
@@ -103,7 +99,7 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                 });
                 spacer().modifier(Modifier::new().height(SPACE_12));
 
-                grouped_list(p, move || {
+                grouped_list(p).children(move || {
                     let fav = app.with(|s| {
                         s.pages
                             .iter()
@@ -119,73 +115,41 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                         } else {
                             "Add to Favorites".into()
                         },
-                        None,
-                        Some(icons::STAR),
-                        None,
-                        None,
                         false,
                         false,
                         true,
                         p,
                         scale,
-                        Some(Callback::new(move || {
-                            app.with_mut(|s| {
-                                if let Some(m) = s.pages.iter_mut().find(|x| x.id == p_fav) {
-                                    m.favorite = !m.favorite;
-                                }
-                                s.persist_workspace();
-                                s.page_actions_open = false;
-                            })
-                        })),
-                    );
-                    list_row(
-                        "Duplicate".into(),
-                        None,
-                        Some(icons::COPY),
-                        None,
-                        None,
-                        false,
-                        false,
-                        true,
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+                    )
+                    .leading_svg(icons::STAR)
+                    .on_click(move || {
+                        app.with_mut(|s| {
+                            if let Some(m) = s.pages.iter_mut().find(|x| x.id == p_fav) {
+                                m.favorite = !m.favorite;
+                            }
+                            s.persist_workspace();
+                            s.page_actions_open = false;
+                        })
+                    });
+                    list_row("Duplicate".into(), false, false, true, p, scale)
+                        .leading_svg(icons::COPY)
+                        .on_click(move || {
                             app.with_mut(|s| {
                                 s.duplicate_page(&p_dup);
                                 s.page_actions_open = false;
                             })
-                        })),
-                    );
-                    list_row(
-                        "Move to".into(),
-                        None,
-                        Some(icons::ARROW_UP_RIGHT),
-                        None,
-                        None,
-                        true,
-                        false,
-                        true,
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+                        });
+                    list_row("Move to".into(), true, false, true, p, scale)
+                        .leading_svg(icons::ARROW_UP_RIGHT)
+                        .on_click(move || {
                             app.with_mut(|s| {
                                 s.page_actions_open = false;
                                 s.move_sheet_open = true;
                             })
-                        })),
-                    );
-                    list_row(
-                        "Move to Trash".into(),
-                        None,
-                        Some(icons::TRASH_2),
-                        None,
-                        None,
-                        false,
-                        true,
-                        false,
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+                        });
+                    list_row("Move to Trash".into(), false, true, false, p, scale)
+                        .leading_svg(icons::TRASH_2)
+                        .on_click(move || {
                             app.with_mut(|s| {
                                 if let Some(m) = s.pages.iter_mut().find(|x| x.id == p_tr) {
                                     m.trashed_at = Some(meteon_core::clock::now_unix());
@@ -195,12 +159,11 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                                 s.toast = Some("Moved to Trash".into());
                                 s.go_back();
                             })
-                        })),
-                    );
+                        });
                 });
                 spacer().modifier(Modifier::new().height(SPACE_12));
 
-                grouped_list(p, move || {
+                grouped_list(p).children(move || {
                     let locked = app.with(|s| {
                         s.pages
                             .iter()
@@ -208,96 +171,46 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                             .is_some_and(|m| m.locked)
                     });
                     let p_lk = p_grp2.clone();
-                    list_row(
-                        "Add icon".into(),
-                        None,
-                        Some(icons::SMILE),
-                        None,
-                        None,
-                        false,
-                        false,
-                        true,
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+                    list_row("Add icon".into(), false, false, true, p, scale)
+                        .leading_svg(icons::SMILE)
+                        .on_click(move || {
                             app.with_mut(|s| {
                                 s.page_actions_open = false;
                                 s.icon_picker_open = true;
                             })
-                        })),
-                    );
-                    list_row(
-                        "Add cover".into(),
-                        None,
-                        Some(icons::IMAGE),
-                        None,
-                        None,
-                        false,
-                        false,
-                        true,
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+                        });
+                    list_row("Add cover".into(), false, false, true, p, scale)
+                        .leading_svg(icons::IMAGE)
+                        .on_click(move || {
                             app.with_mut(|s| {
                                 s.page_actions_open = false;
                                 s.cover_picker_open = true;
                             })
-                        })),
-                    );
-                    list_row(
-                        "Comments".into(),
-                        None,
-                        Some(icons::MESSAGE_CIRCLE),
-                        None,
-                        None,
-                        false,
-                        false,
-                        true,
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+                        });
+                    list_row("Comments".into(), false, false, true, p, scale)
+                        .leading_svg(icons::MESSAGE_CIRCLE)
+                        .on_click(move || {
                             app.with_mut(|s| {
                                 s.page_actions_open = false;
                                 s.comments_sheet_open = true;
                             })
-                        })),
-                    );
-                    list_row(
-                        "Version history".into(),
-                        None,
-                        Some(icons::CLOCK),
-                        None,
-                        None,
-                        false,
-                        false,
-                        true,
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+                        });
+                    list_row("Version history".into(), false, false, true, p, scale)
+                        .leading_svg(icons::CLOCK)
+                        .on_click(move || {
                             app.with_mut(|s| {
                                 s.page_actions_open = false;
                                 s.history_sheet_open = true;
                             })
-                        })),
-                    );
-                    list_row(
-                        "Export".into(),
-                        None,
-                        Some(icons::DOWNLOAD),
-                        None,
-                        None,
-                        false,
-                        false,
-                        true,
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+                        });
+                    list_row("Export".into(), false, false, true, p, scale)
+                        .leading_svg(icons::DOWNLOAD)
+                        .on_click(move || {
                             app.with_mut(|s| {
                                 s.page_actions_open = false;
                                 s.export_sheet_open = true;
                             })
-                        })),
-                    );
+                        });
                     row()
                         .modifier(
                             Modifier::new()
@@ -310,28 +223,18 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                             let p_lk = p_lk.clone();
                             icon_vec(icons::LOCK, ICON_SIZE, p.text_muted);
                             spacer().modifier(Modifier::new().width(ROW_ICON_GAP));
-                            txt(
-                                "Lock page".into(),
-                                FS_BODY,
-                                400,
-                                p.text,
-                                Some("Inter"),
-                                Some(true),
-                                scale,
-                            );
+                            txt("Lock page".into(), FS_BODY, 400, p.text, scale)
+                                .family("Inter")
+                                .single_line(true);
                             spacer().modifier(Modifier::new().weight(1.0));
-                            toggle_switch(
-                                locked,
-                                p,
-                                Some(CallbackWith::new(move |val: bool| {
-                                    app.with_mut(|s| {
-                                        if let Some(m) = s.pages.iter_mut().find(|x| x.id == p_lk) {
-                                            m.locked = val;
-                                        }
-                                        s.persist_workspace();
-                                    })
-                                })),
-                            );
+                            toggle_switch(locked, p).on_toggle(move |val: bool| {
+                                app.with_mut(|s| {
+                                    if let Some(m) = s.pages.iter_mut().find(|x| x.id == p_lk) {
+                                        m.locked = val;
+                                    }
+                                    s.persist_workspace();
+                                })
+                            });
                         });
                 });
                 spacer().modifier(Modifier::new().height(SPACE_8));
@@ -352,101 +255,65 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                     .children(move || {
                         let p_u = p_u.clone();
                         let p_r = p_r.clone();
-                        text_action(
-                            "Undo".into(),
-                            p.accent,
-                            scale,
-                            Some(Callback::new(move || app.with_mut(|s| s.undo_page(&p_u)))),
-                        );
-                        txt(
-                            format!("{wc} words"),
-                            FS_CAPTION,
-                            400,
-                            p.text_muted,
-                            Some("Inter"),
-                            Some(true),
-                            scale,
-                        );
-                        text_action(
-                            "Redo".into(),
-                            p.accent,
-                            scale,
-                            Some(Callback::new(move || app.with_mut(|s| s.redo_page(&p_r)))),
-                        );
+                        text_action("Undo".into(), p.accent, scale)
+                            .on_click(move || app.with_mut(|s| s.undo_page(&p_u)));
+                        txt(format!("{wc} words"), FS_CAPTION, 400, p.text_muted, scale)
+                            .family("Inter")
+                            .single_line(true);
+                        text_action("Redo".into(), p.accent, scale)
+                            .on_click(move || app.with_mut(|s| s.redo_page(&p_r)));
                     });
-            },
-        );
+            });
     }
 
     if app.with(|s| s.icon_picker_open) {
         let pid = page_id.clone();
-        bottom_sheet(
-            Some("Choose icon".into()),
-            p,
-            scale,
-            Some(Callback::new(move || {
-                app.with_mut(|s| s.icon_picker_open = false)
-            })),
-            move || {
+        bottom_sheet(p, scale)
+            .title("Choose icon".into())
+            .on_dismiss(move || app.with_mut(|s| s.icon_picker_open = false))
+            .children(move || {
                 let pid = pid.clone();
-                emoji_picker_grid(
-                    p,
-                    scale,
-                    Some(CallbackWith::new(move |em: String| {
-                        app.with_mut(|s| {
-                            if let Some(m) = s.pages.iter_mut().find(|x| x.id == pid) {
-                                m.icon = Some(em);
-                            }
-                            s.persist_workspace();
-                            s.icon_picker_open = false;
-                        })
-                    })),
-                );
+                emoji_picker_grid(p, scale).on_pick(move |em: String| {
+                    app.with_mut(|s| {
+                        if let Some(m) = s.pages.iter_mut().find(|x| x.id == pid) {
+                            m.icon = Some(em);
+                        }
+                        s.persist_workspace();
+                        s.icon_picker_open = false;
+                    })
+                });
                 spacer().modifier(Modifier::new().height(SPACE_16));
-            },
-        );
+            });
     }
 
     if app.with(|s| s.cover_picker_open) {
         let pid = page_id.clone();
-        bottom_sheet(
-            Some("Choose cover".into()),
-            p,
-            scale,
-            Some(Callback::new(move || {
-                app.with_mut(|s| s.cover_picker_open = false)
-            })),
-            move || {
+        bottom_sheet(p, scale)
+            .title("Choose cover".into())
+            .on_dismiss(move || app.with_mut(|s| s.cover_picker_open = false))
+            .children(move || {
                 let pid = pid.clone();
-                cover_swatches(
-                    p,
-                    Some(CallbackWith::new(move |cov: String| {
-                        app.with_mut(|s| {
-                            if let Some(m) = s.pages.iter_mut().find(|x| x.id == pid) {
-                                m.cover = Some(cov);
-                            }
-                            s.persist_workspace();
-                            s.cover_picker_open = false;
-                        })
-                    })),
-                );
+                cover_swatches(p).on_pick(move |cov: String| {
+                    app.with_mut(|s| {
+                        if let Some(m) = s.pages.iter_mut().find(|x| x.id == pid) {
+                            m.cover = Some(cov);
+                        }
+                        s.persist_workspace();
+                        s.cover_picker_open = false;
+                    })
+                });
                 spacer().modifier(Modifier::new().height(SPACE_16));
-            },
-        );
+            });
     }
 
     if app.with(|s| s.move_sheet_open) {
         let pid = page_id.clone();
-        bottom_sheet(
-            Some("Move to".into()),
-            p,
-            scale,
-            Some(Callback::new(move || {
-                app.with_mut(|s| s.move_sheet_open = false)
-            })),
-            move || {
+        bottom_sheet(p, scale)
+            .title("Move to".into())
+            .on_dismiss(move || app.with_mut(|s| s.move_sheet_open = false))
+            .children(move || {
                 let pid = pid.clone();
-                grouped_list(p, move || {
+                grouped_list(p).children(move || {
                     let p_root = pid.clone();
                     let targets: Vec<_> = app.with(|s| {
                         s.pages
@@ -457,39 +324,27 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                     });
                     list_row(
                         "Top level (Private)".into(),
-                        None,
-                        Some(icons::LOCK),
-                        None,
-                        None,
                         false,
                         false,
                         !targets.is_empty(),
                         p,
                         scale,
-                        Some(Callback::new(move || {
-                            app.with_mut(|s| {
-                                if let Some(m) = s.pages.iter_mut().find(|x| x.id == p_root) {
-                                    m.parent_id = None;
-                                }
-                                s.persist_workspace();
-                                s.move_sheet_open = false;
-                            })
-                        })),
-                    );
+                    )
+                    .leading_svg(icons::LOCK)
+                    .on_click(move || {
+                        app.with_mut(|s| {
+                            if let Some(m) = s.pages.iter_mut().find(|x| x.id == p_root) {
+                                m.parent_id = None;
+                            }
+                            s.persist_workspace();
+                            s.move_sheet_open = false;
+                        })
+                    });
                     for (tid, tt) in targets.into_iter().take(6) {
                         let p_mv = pid.clone();
-                        list_row(
-                            tt,
-                            None,
-                            Some(icons::FILE_TEXT),
-                            None,
-                            None,
-                            false,
-                            false,
-                            true,
-                            p,
-                            scale,
-                            Some(Callback::new(move || {
+                        list_row(tt, false, false, true, p, scale)
+                            .leading_svg(icons::FILE_TEXT)
+                            .on_click(move || {
                                 app.with_mut(|s| {
                                     if let Some(m) = s.pages.iter_mut().find(|x| x.id == p_mv) {
                                         m.parent_id = Some(tid.clone());
@@ -497,88 +352,50 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                                     s.persist_workspace();
                                     s.move_sheet_open = false;
                                 })
-                            })),
-                        );
+                            });
                     }
                 });
                 spacer().modifier(Modifier::new().height(SPACE_16));
-            },
-        );
+            });
     }
 
     if app.with(|s| s.export_sheet_open) {
-        bottom_sheet(
-            Some("Export page".into()),
-            p,
-            scale,
-            Some(Callback::new(move || {
-                app.with_mut(|s| s.export_sheet_open = false)
-            })),
-            move || {
-                grouped_list(p, move || {
-                    list_row(
-                        "Markdown (.md)".into(),
-                        None,
-                        Some(icons::FILE_TEXT),
-                        None,
-                        None,
-                        true,
-                        false,
-                        true,
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+        bottom_sheet(p, scale)
+            .title("Export page".into())
+            .on_dismiss(move || app.with_mut(|s| s.export_sheet_open = false))
+            .children(move || {
+                grouped_list(p).children(move || {
+                    list_row("Markdown (.md)".into(), true, false, true, p, scale)
+                        .leading_svg(icons::FILE_TEXT)
+                        .on_click(move || {
                             app.with_mut(|s| {
                                 s.export_sheet_open = false;
                                 s.export_backup_now();
                             })
-                        })),
-                    );
-                    list_row(
-                        "HTML (.html)".into(),
-                        None,
-                        Some(icons::CODE_2),
-                        None,
-                        None,
-                        true,
-                        false,
-                        false,
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+                        });
+                    list_row("HTML (.html)".into(), true, false, false, p, scale)
+                        .leading_svg(icons::CODE_2)
+                        .on_click(move || {
                             app.with_mut(|s| {
                                 s.export_sheet_open = false;
                                 s.toast = Some("HTML export saved in vault".into());
                             })
-                        })),
-                    );
+                        });
                 });
                 spacer().modifier(Modifier::new().height(SPACE_16));
-            },
-        );
+            });
     }
 
     if app.with(|s| s.history_sheet_open) {
         let pid = page_id.clone();
-        bottom_sheet(
-            Some("Version history".into()),
-            p,
-            scale,
-            Some(Callback::new(move || {
-                app.with_mut(|s| s.history_sheet_open = false)
-            })),
-            move || {
+        bottom_sheet(p, scale)
+            .title("Version history".into())
+            .on_dismiss(move || app.with_mut(|s| s.history_sheet_open = false))
+            .children(move || {
                 let p_save = pid.clone();
                 let p_list = pid.clone();
-                primary_button(
-                    "Save snapshot now".into(),
-                    true,
-                    p,
-                    scale,
-                    Some(Callback::new(move || {
-                        app.with_mut(|s| s.save_page_snapshot(&p_save))
-                    })),
-                );
+                primary_button("Save snapshot now".into(), true, p, scale)
+                    .on_click(move || app.with_mut(|s| s.save_page_snapshot(&p_save)));
                 spacer().modifier(Modifier::new().height(SPACE_12));
                 let snaps = app.with(|s| s.snapshots.get(&p_list).cloned().unwrap_or_default());
                 if snaps.is_empty() {
@@ -593,28 +410,19 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                     for sn in snaps.into_iter().rev().take(6) {
                         let p_res = p_list.clone();
                         let sid = sn.id;
-                        list_row(
-                            sn.title,
-                            Some("Saved locally".into()),
-                            Some(icons::ROTATE_CCW),
-                            None,
-                            Some("Restore".into()),
-                            false,
-                            false,
-                            true,
-                            p,
-                            scale,
-                            Some(Callback::new(move || {
+                        list_row(sn.title, false, false, true, p, scale)
+                            .subtitle("Saved locally".into())
+                            .leading_svg(icons::ROTATE_CCW)
+                            .trailing_text("Restore".into())
+                            .on_click(move || {
                                 app.with_mut(|s| {
                                     s.restore_page_snapshot(&p_res, &sid);
                                     s.history_sheet_open = false;
                                 })
-                            })),
-                        );
+                            });
                     }
                 }
-            },
-        );
+            });
     }
 
     if app.with(|s| s.comments_sheet_open) {
@@ -626,14 +434,10 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                 .map(|m| m.comments.len())
                 .unwrap_or(0)
         });
-        bottom_sheet(
-            Some(format!("Comments ({count})")),
-            p,
-            scale,
-            Some(Callback::new(move || {
-                app.with_mut(|s| s.comments_sheet_open = false)
-            })),
-            move || {
+        bottom_sheet(p, scale)
+            .title(format!("Comments ({count})"))
+            .on_dismiss(move || app.with_mut(|s| s.comments_sheet_open = false))
+            .children(move || {
                 let p_c = pid.clone();
                 let p_post = pid.clone();
                 let comments = app.with(|s| {
@@ -644,19 +448,9 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                         .unwrap_or_default()
                 });
                 for c in comments.into_iter().rev().take(6) {
-                    list_row(
-                        c.body,
-                        Some(c.author),
-                        Some(icons::MESSAGE_CIRCLE),
-                        None,
-                        None,
-                        false,
-                        false,
-                        true,
-                        p,
-                        scale,
-                        None,
-                    );
+                    list_row(c.body, false, false, true, p, scale)
+                        .subtitle(c.author)
+                        .leading_svg(icons::MESSAGE_CIRCLE);
                 }
                 spacer().modifier(Modifier::new().height(SPACE_8));
                 let draft = app.with(|s| s.new_page_comment.clone());
@@ -667,46 +461,39 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                     true,
                     false,
                     FS_BODY,
-                    Some("Inter"),
                     p,
                     scale,
-                    Some(CallbackWith::new(move |v: String| {
-                        app.with_mut(|s| s.new_page_comment = v.clone());
-                        v
-                    })),
-                );
+                )
+                .family("Inter")
+                .on_change(move |v: String| {
+                    app.with_mut(|s| s.new_page_comment = v.clone());
+                    v
+                });
                 spacer().modifier(Modifier::new().height(SPACE_8));
-                primary_button(
-                    "Post comment".into(),
-                    true,
-                    p,
-                    scale,
-                    Some(Callback::new(move || {
-                        app.with_mut(|s| {
-                            let body = s.new_page_comment.trim().to_string();
-                            if !body.is_empty()
-                                && let Some(m) = s.pages.iter_mut().find(|x| x.id == p_post)
-                            {
-                                m.comments.push(LocalComment {
-                                    id: uuid::Uuid::new_v4().to_string(),
-                                    author: if s.prefs.profile.display_name.is_empty() {
-                                        "You".into()
-                                    } else {
-                                        s.prefs.profile.display_name.clone()
-                                    },
-                                    body,
-                                    quote: None,
-                                    created_at: meteon_core::clock::now_unix(),
-                                    resolved: false,
-                                });
-                                s.new_page_comment.clear();
-                                s.persist_workspace();
-                            }
-                        })
-                    })),
-                );
-            },
-        );
+                primary_button("Post comment".into(), true, p, scale).on_click(move || {
+                    app.with_mut(|s| {
+                        let body = s.new_page_comment.trim().to_string();
+                        if !body.is_empty()
+                            && let Some(m) = s.pages.iter_mut().find(|x| x.id == p_post)
+                        {
+                            m.comments.push(LocalComment {
+                                id: uuid::Uuid::new_v4().to_string(),
+                                author: if s.prefs.profile.display_name.is_empty() {
+                                    "You".into()
+                                } else {
+                                    s.prefs.profile.display_name.clone()
+                                },
+                                body,
+                                quote: None,
+                                created_at: meteon_core::clock::now_unix(),
+                                resolved: false,
+                            });
+                            s.new_page_comment.clear();
+                            s.persist_workspace();
+                        }
+                    })
+                });
+            });
     }
 }
 
@@ -731,26 +518,15 @@ pub fn templates_screen(app: State<AppState>, p: Palette, scale: f32) {
             row()
                 .cross_axis_alignment(CrossAxisAlignment::Center)
                 .children(move || {
-                    ghost_icon(
-                        icons::CHEVRON_LEFT,
-                        p.text,
-                        "Back".into(),
-                        Some(Callback::new(move || {
-                            app.with_mut(|s| {
-                                s.go_back();
-                            });
-                        })),
-                    );
+                    ghost_icon(icons::CHEVRON_LEFT, p.text, "Back".into()).on_click(move || {
+                        app.with_mut(|s| {
+                            s.go_back();
+                        });
+                    });
                     spacer().modifier(Modifier::new().width(SPACE_8));
-                    txt(
-                        "Templates".into(),
-                        FS_H1,
-                        700,
-                        p.text,
-                        Some("Inter"),
-                        Some(true),
-                        scale,
-                    );
+                    txt("Templates".into(), FS_H1, 700, p.text, scale)
+                        .family("Inter")
+                        .single_line(true);
                 });
         })
         .item(move || {
@@ -762,14 +538,14 @@ pub fn templates_screen(app: State<AppState>, p: Palette, scale: f32) {
                 true,
                 false,
                 FS_BODY,
-                Some("Inter"),
                 p,
                 scale,
-                Some(CallbackWith::new(move |v: String| {
-                    app.with_mut(|s| s.template_query = v.clone());
-                    v
-                })),
-            );
+            )
+            .family("Inter")
+            .on_change(move |v: String| {
+                app.with_mut(|s| s.template_query = v.clone());
+                v
+            });
         })
         .item(move || {
             let cat = app.with(|s| s.template_category);
@@ -777,25 +553,11 @@ pub fn templates_screen(app: State<AppState>, p: Palette, scale: f32) {
                 .item_spacing(SPACE_6)
                 .line_spacing(SPACE_6)
                 .children(move || {
-                    chip(
-                        "All".into(),
-                        cat.is_none(),
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
-                            app.with_mut(|s| s.template_category = None)
-                        })),
-                    );
+                    chip("All".into(), cat.is_none(), p, scale)
+                        .on_click(move || app.with_mut(|s| s.template_category = None));
                     for c in TemplateCategory::ALL {
-                        chip(
-                            c.label().into(),
-                            cat == Some(*c),
-                            p,
-                            scale,
-                            Some(Callback::new(move || {
-                                app.with_mut(|s| s.template_category = Some(*c))
-                            })),
-                        );
+                        chip(c.label().into(), cat == Some(*c), p, scale)
+                            .on_click(move || app.with_mut(|s| s.template_category = Some(*c)));
                     }
                 });
         })
@@ -813,26 +575,18 @@ pub fn templates_screen(app: State<AppState>, p: Palette, scale: f32) {
                     .cloned()
             });
             if let Some(tpl) = opt {
-                grouped_list(p, move || {
+                grouped_list(p).children(move || {
                     let t = tpl.clone();
-                    list_row(
-                        t.title.into(),
-                        Some(t.description.into()),
-                        None,
-                        Some(t.icon.into()),
-                        Some("Use".into()),
-                        false,
-                        false,
-                        false,
-                        p,
-                        scale,
-                        Some(Callback::new(move || {
+                    list_row(t.title.into(), false, false, false, p, scale)
+                        .subtitle(t.description.into())
+                        .leading_emoji(t.icon.into())
+                        .trailing_text("Use".into())
+                        .on_click(move || {
                             app.with_mut(|s| {
                                 let doc = t.build_doc();
                                 s.create_page(t.title, Some(t.icon), doc);
                             })
-                        })),
-                    );
+                        });
                 });
             }
         });

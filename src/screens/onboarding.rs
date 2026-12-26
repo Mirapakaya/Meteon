@@ -43,26 +43,15 @@ pub fn create_profile_screen(app: State<AppState>, p: Palette, scale: f32) {
                 .padding_symmetric(EDGE, SPACE_16),
         )
         .children(move || {
-            icon_circle(
-                icons::CHEVRON_LEFT,
-                Dp(36.0),
-                p.pill,
-                p.text,
-                "Back".into(),
-                Some(tessera_ui::Callback::new(move || {
+            icon_circle(icons::CHEVRON_LEFT, Dp(36.0), p.pill, p.text, "Back".into()).on_click(
+                move || {
                     app.with_mut(|s| s.onboarding_step = 0);
-                })),
+                },
             );
             spacer().modifier(Modifier::new().height(SPACE_20));
-            txt(
-                "Create your profile".into(),
-                FS_TITLE,
-                700,
-                p.text,
-                Some("Inter"),
-                Some(false),
-                scale,
-            );
+            txt("Create your profile".into(), FS_TITLE, 700, p.text, scale)
+                .family("Inter")
+                .single_line(false);
             spacer().modifier(Modifier::new().height(SPACE_24));
             row()
                 .modifier(Modifier::new().fill_max_width())
@@ -89,10 +78,10 @@ pub fn create_profile_screen(app: State<AppState>, p: Palette, scale: f32) {
                                 FS_SECTION,
                                 400,
                                 p.text_muted,
-                                Some("Inter"),
-                                Some(true),
                                 scale,
-                            );
+                            )
+                            .family("Inter")
+                            .single_line(true);
                         });
                 });
             spacer().modifier(Modifier::new().height(SPACE_24));
@@ -101,10 +90,10 @@ pub fn create_profile_screen(app: State<AppState>, p: Palette, scale: f32) {
                 FS_SECTION,
                 500,
                 p.text_muted,
-                Some("Inter"),
-                Some(true),
                 scale,
-            );
+            )
+            .family("Inter")
+            .single_line(true);
             spacer().modifier(Modifier::new().height(SPACE_6));
             clean_input(
                 name.clone(),
@@ -113,17 +102,17 @@ pub fn create_profile_screen(app: State<AppState>, p: Palette, scale: f32) {
                 true,
                 false,
                 FS_BODY,
-                Some("Inter"),
                 p,
                 scale,
-                Some(tessera_ui::CallbackWith::new(move |v: String| {
-                    app.with_mut(|s| {
-                        s.prefs.profile.display_name = v.clone();
-                        s.onboarding_name_error = false;
-                    });
-                    v
-                })),
-            );
+            )
+            .family("Inter")
+            .on_change(move |v: String| {
+                app.with_mut(|s| {
+                    s.prefs.profile.display_name = v.clone();
+                    s.onboarding_name_error = false;
+                });
+                v
+            });
             if err {
                 spacer().modifier(Modifier::new().height(SPACE_6));
                 txt(
@@ -131,28 +120,22 @@ pub fn create_profile_screen(app: State<AppState>, p: Palette, scale: f32) {
                     FS_CAPTION,
                     500,
                     p.danger,
-                    Some("Inter"),
-                    Some(true),
                     scale,
-                );
+                )
+                .family("Inter")
+                .single_line(true);
             }
             spacer().modifier(Modifier::new().weight(1.0));
-            primary_button(
-                "Next".into(),
-                can_next,
-                p,
-                scale,
-                Some(tessera_ui::Callback::new(move || {
-                    app.with_mut(|s| {
-                        if s.prefs.profile.display_name.trim().is_empty() {
-                            s.onboarding_name_error = true;
-                        } else {
-                            s.persist_prefs();
-                            s.onboarding_step = 2;
-                        }
-                    });
-                })),
-            );
+            primary_button("Next".into(), can_next, p, scale).on_click(move || {
+                app.with_mut(|s| {
+                    if s.prefs.profile.display_name.trim().is_empty() {
+                        s.onboarding_name_error = true;
+                    } else {
+                        s.persist_prefs();
+                        s.onboarding_step = 2;
+                    }
+                });
+            });
         });
 }
 
@@ -187,15 +170,10 @@ pub fn use_case_screen(app: State<AppState>, p: Palette, scale: f32) {
                 .padding_symmetric(EDGE, SPACE_16),
         )
         .children(move || {
-            icon_circle(
-                icons::CHEVRON_LEFT,
-                Dp(36.0),
-                p.pill,
-                p.text,
-                "Back".into(),
-                Some(tessera_ui::Callback::new(move || {
+            icon_circle(icons::CHEVRON_LEFT, Dp(36.0), p.pill, p.text, "Back".into()).on_click(
+                move || {
                     app.with_mut(|s| s.onboarding_step = 1);
-                })),
+                },
             );
             spacer().modifier(Modifier::new().height(SPACE_16));
             progress_bar(0.45, p);
@@ -205,10 +183,10 @@ pub fn use_case_screen(app: State<AppState>, p: Palette, scale: f32) {
                 FS_H1,
                 700,
                 p.text,
-                Some("Inter"),
-                Some(false),
                 scale,
-            );
+            )
+            .family("Inter")
+            .single_line(false);
             spacer().modifier(Modifier::new().height(SPACE_16));
             for (idx, title, desc, svg) in options {
                 let is_sel = selected == idx;
@@ -235,25 +213,13 @@ pub fn use_case_screen(app: State<AppState>, p: Palette, scale: f32) {
                                 spacer().modifier(Modifier::new().width(SPACE_16));
                                 column().modifier(Modifier::new().weight(1.0)).children(
                                     move || {
-                                        txt(
-                                            title.into(),
-                                            FS_BODY,
-                                            600,
-                                            p.text,
-                                            Some("Inter"),
-                                            Some(true),
-                                            scale,
-                                        );
+                                        txt(title.into(), FS_BODY, 600, p.text, scale)
+                                            .family("Inter")
+                                            .single_line(true);
                                         spacer().modifier(Modifier::new().height(SPACE_2));
-                                        txt(
-                                            desc.into(),
-                                            FS_SECTION,
-                                            400,
-                                            p.text_muted,
-                                            Some("Inter"),
-                                            Some(false),
-                                            scale,
-                                        );
+                                        txt(desc.into(), FS_SECTION, 400, p.text_muted, scale)
+                                            .family("Inter")
+                                            .single_line(false);
                                     },
                                 );
                             });
@@ -261,15 +227,9 @@ pub fn use_case_screen(app: State<AppState>, p: Palette, scale: f32) {
                 spacer().modifier(Modifier::new().height(SPACE_12));
             }
             spacer().modifier(Modifier::new().weight(1.0));
-            primary_button(
-                "Next".into(),
-                true,
-                p,
-                scale,
-                Some(tessera_ui::Callback::new(move || {
-                    app.with_mut(|s| s.onboarding_step = 3);
-                })),
-            );
+            primary_button("Next".into(), true, p, scale).on_click(move || {
+                app.with_mut(|s| s.onboarding_step = 3);
+            });
         });
 }
 
@@ -284,9 +244,9 @@ pub fn tips_screen(app: State<AppState>, p: Palette, scale: f32) {
         .children(move || {
             progress_bar(0.85, p);
             spacer().modifier(Modifier::new().height(SPACE_24));
-            txt("Your private workspace, offline".into(), FS_H1, 700, p.text, Some("Inter"), Some(false), scale);
+            txt("Your private workspace, offline".into(), FS_H1, 700, p.text, scale).family("Inter").single_line(false);
             spacer().modifier(Modifier::new().height(SPACE_8));
-            txt("Everything lives as plain Markdown files on your device. No account, no cloud required.".into(), FS_BODY, 400, p.text_muted, Some("Inter"), Some(false), scale);
+            txt("Everything lives as plain Markdown files on your device. No account, no cloud required.".into(), FS_BODY, 400, p.text_muted, scale).family("Inter").single_line(false);
             spacer().modifier(Modifier::new().height(SPACE_32));
             surface()
                 .modifier(Modifier::new().fill_max_width().height(Dp(200.0)))
@@ -313,19 +273,13 @@ pub fn tips_screen(app: State<AppState>, p: Palette, scale: f32) {
                         });
                 });
             spacer().modifier(Modifier::new().weight(1.0));
-            primary_button(
-                "Get started".into(),
-                true,
-                p,
-                scale,
-                Some(tessera_ui::Callback::new(move || {
+            primary_button("Get started".into(), true, p, scale).on_click(move || {
                     app.with_mut(|s| {
                         s.onboarding_complete = true;
                         s.onboarding_step = 0;
                         s.persist_prefs();
                     });
-                })),
-            );
+                });
         });
 }
 
@@ -353,15 +307,9 @@ pub fn preparing_overlay(p: Palette, scale: f32) {
                         .children(move || {
                             spinner_dot(p);
                             spacer().modifier(Modifier::new().width(SPACE_12));
-                            txt(
-                                "Getting ready…".into(),
-                                FS_BODY,
-                                500,
-                                p.text,
-                                Some("Inter"),
-                                Some(true),
-                                scale,
-                            );
+                            txt("Getting ready…".into(), FS_BODY, 500, p.text, scale)
+                                .family("Inter")
+                                .single_line(true);
                         });
                 });
         });

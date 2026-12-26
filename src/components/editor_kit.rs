@@ -2,6 +2,7 @@
 
 use crate::components::primitives::{icon_vec, txt};
 use crate::design::icons;
+use crate::design::icons::SvgBytes;
 use crate::design::tokens::*;
 use meteon_core::database::DatabaseViewKind;
 use tessera_components::{
@@ -16,11 +17,12 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Callback, CallbackWith, Color, Dp, Modifier};
+use tessera_ui::{Callback, CallbackWith, Color, Dp, Modifier, tessera};
 
+#[tessera]
 pub fn block_tile(
     label: String,
-    svg: &'static [u8],
+    #[prop(into)] svg: SvgBytes,
     p: Palette,
     scale: f32,
     on_click: Option<Callback>,
@@ -44,21 +46,16 @@ pub fn block_tile(
             .modifier(Modifier::new().padding_symmetric(SPACE_12, Dp(0.0)))
             .cross_axis_alignment(CrossAxisAlignment::Center)
             .children(move || {
-                icon_vec(svg, Dp(18.0), p.text_muted);
+                icon_vec(svg.0, Dp(18.0), p.text_muted);
                 spacer().modifier(Modifier::new().width(SPACE_8));
-                txt(
-                    label.clone(),
-                    FS_SECTION,
-                    500,
-                    p.text,
-                    Some("Inter"),
-                    Some(true),
-                    scale,
-                );
+                txt(label.clone(), FS_SECTION, 500, p.text, scale)
+                    .family("Inter")
+                    .single_line(true);
             });
     });
 }
 
+#[tessera]
 pub fn keyboard_toolbar(
     block_menu_open: bool,
     p: Palette,
@@ -144,6 +141,7 @@ pub fn keyboard_toolbar(
         });
 }
 
+#[tessera]
 pub fn emoji_picker_grid(p: Palette, scale: f32, on_pick: Option<CallbackWith<String, ()>>) {
     let emojis = [
         "✦", "📄", "📝", "📚", "🎯", "✅", "💡", "🔥", "⭐", "🚀", "🎨", "🗂️", "📅", "🧠", "🧭",
@@ -166,12 +164,13 @@ pub fn emoji_picker_grid(p: Palette, scale: f32, on_pick: Option<CallbackWith<St
                     cell = cell.on_click(move || cb.call(s2.clone()));
                 }
                 cell.child(move || {
-                    txt(s.clone(), 22.0, 400, p.text, None, Some(true), scale);
+                    txt(s.clone(), 22.0, 400, p.text, scale).single_line(true);
                 });
             }
         });
 }
 
+#[tessera]
 pub fn cover_swatches(p: Palette, on_pick: Option<CallbackWith<String, ()>>) {
     let swatches = [
         ("slate", Color::new(0.06, 0.08, 0.12, 1.0)),
@@ -203,6 +202,7 @@ pub fn cover_swatches(p: Palette, on_pick: Option<CallbackWith<String, ()>>) {
         });
 }
 
+#[tessera]
 pub fn layout_picker_grid(
     current: DatabaseViewKind,
     p: Palette,
@@ -257,16 +257,17 @@ pub fn layout_picker_grid(
                                 FS_CAPTION,
                                 if sel { 600 } else { 500 },
                                 if sel { p.accent } else { p.text },
-                                Some("Inter"),
-                                Some(true),
                                 scale,
-                            );
+                            )
+                            .family("Inter")
+                            .single_line(true);
                         });
                 });
             }
         });
 }
 
+#[tessera]
 pub fn color_grid(p: Palette, scale: f32, on_pick: Option<CallbackWith<usize, ()>>) {
     let items: [(&'static str, Color); 6] = [
         ("Default", p.text),
@@ -304,21 +305,16 @@ pub fn color_grid(p: Palette, scale: f32, on_pick: Option<CallbackWith<usize, ()
                                 .style(SurfaceStyle::Filled { color })
                                 .shape(Shape::rounded_rectangle(RADIUS_PILL));
                             spacer().modifier(Modifier::new().width(SPACE_6));
-                            txt(
-                                label.into(),
-                                FS_CAPTION,
-                                500,
-                                p.text,
-                                Some("Inter"),
-                                Some(true),
-                                scale,
-                            );
+                            txt(label.into(), FS_CAPTION, 500, p.text, scale)
+                                .family("Inter")
+                                .single_line(true);
                         });
                 });
             }
         });
 }
 
+#[tessera]
 pub fn date_picker_grid(
     year: i32,
     month: u32,
@@ -353,10 +349,10 @@ pub fn date_picker_grid(
                         FS_SHEET_TITLE,
                         600,
                         p.text,
-                        Some("Inter"),
-                        Some(true),
                         scale,
-                    );
+                    )
+                    .family("Inter")
+                    .single_line(true);
                     let mut next = surface()
                         .modifier(Modifier::new().size(Dp(32.0), Dp(32.0)))
                         .style(SurfaceStyle::Filled { color: p.pill })
@@ -373,15 +369,9 @@ pub fn date_picker_grid(
                 .main_axis_alignment(MainAxisAlignment::SpaceAround)
                 .children(move || {
                     for d in ["M", "T", "W", "T", "F", "S", "S"] {
-                        txt(
-                            d.into(),
-                            FS_CAPTION,
-                            500,
-                            p.text_muted,
-                            Some("Inter"),
-                            Some(true),
-                            scale,
-                        );
+                        txt(d.into(), FS_CAPTION, 500, p.text_muted, scale)
+                            .family("Inter")
+                            .single_line(true);
                     }
                 });
             spacer().modifier(Modifier::new().height(SPACE_4));
@@ -427,10 +417,10 @@ pub fn date_picker_grid(
                                         FS_SECTION,
                                         if is_sel || is_today { 600 } else { 400 },
                                         fg,
-                                        Some("Inter"),
-                                        Some(true),
                                         scale,
-                                    );
+                                    )
+                                    .family("Inter")
+                                    .single_line(true);
                                 });
                             } else {
                                 spacer().modifier(Modifier::new().size(Dp(36.0), Dp(36.0)));

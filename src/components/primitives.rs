@@ -1,5 +1,6 @@
 //! Low-level zero-Material building blocks on Tessera primitives.
 
+use crate::design::icons::SvgBytes;
 use crate::design::tokens::*;
 use tessera_components::{
     alignment::Alignment,
@@ -11,8 +12,9 @@ use tessera_components::{
     },
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Callback, Color, Dp, Modifier};
+use tessera_ui::{Callback, Color, Dp, Modifier, RenderSlot, tessera};
 
+#[tessera]
 pub fn txt(
     content: String,
     size_dp: f64,
@@ -31,40 +33,33 @@ pub fn txt(
     let _ = t;
 }
 
+#[tessera]
 pub fn body_txt(content: String, color: Color, scale: f32) {
-    txt(
-        content,
-        FS_BODY,
-        400,
-        color,
-        Some("Inter"),
-        Some(false),
-        scale,
-    );
+    txt(content, FS_BODY, 400, color, scale)
+        .family("Inter")
+        .single_line(false);
 }
 
+#[tessera]
 pub fn muted_txt(content: String, size_dp: f64, p: Palette, scale: f32) {
-    txt(
-        content,
-        size_dp,
-        400,
-        p.text_muted,
-        Some("Inter"),
-        Some(false),
-        scale,
-    );
+    txt(content, size_dp, 400, p.text_muted, scale)
+        .family("Inter")
+        .single_line(false);
 }
 
-pub fn icon_vec(svg: &'static [u8], size: Dp, tint: Color) {
-    icon().painter(svg).size(size).tint(tint);
+#[tessera]
+pub fn icon_vec(#[prop(into)] svg: SvgBytes, size: Dp, tint: Color) {
+    icon().painter(svg.0).size(size).tint(tint);
 }
 
+#[tessera]
 pub fn hline(color: Color) {
     surface()
         .modifier(Modifier::new().fill_max_width().height(Dp(1.0)))
         .style(SurfaceStyle::Filled { color });
 }
 
+#[tessera]
 pub fn hline_inset(color: Color, start: Dp) {
     boxed()
         .modifier(
@@ -84,13 +79,15 @@ pub fn hline_inset(color: Color, start: Dp) {
         });
 }
 
+#[tessera]
 pub fn vline(color: Color, height: Dp) {
     surface()
         .modifier(Modifier::new().width(Dp(1.0)).height(height))
         .style(SurfaceStyle::Filled { color });
 }
 
-pub fn hairline_card(p: Palette, children: impl Fn() + 'static) {
+#[tessera]
+pub fn hairline_card(p: Palette, children: Option<RenderSlot>) {
     surface()
         .modifier(Modifier::new().fill_max_width())
         .style(SurfaceStyle::FilledOutlined {
@@ -99,16 +96,21 @@ pub fn hairline_card(p: Palette, children: impl Fn() + 'static) {
             border_width: Dp(1.0),
         })
         .shape(Shape::rounded_rectangle(RADIUS_12))
-        .child(children);
+        .child(move || {
+            if let Some(c) = children {
+                c.render();
+            }
+        });
 }
 
+#[tessera]
 pub fn press_box(
     fill: Color,
     border: Option<Color>,
     radius: Dp,
     on_click: Option<Callback>,
     label: Option<String>,
-    children: impl Fn() + 'static,
+    children: Option<RenderSlot>,
 ) {
     let style = match border {
         Some(bc) => SurfaceStyle::FilledOutlined {
@@ -128,5 +130,9 @@ pub fn press_box(
     if let Some(cb) = on_click {
         s = s.on_click(move || cb.call());
     }
-    s.child(children);
+    s.child(move || {
+        if let Some(c) = children {
+            c.render();
+        }
+    });
 }

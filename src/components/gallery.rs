@@ -10,8 +10,9 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::modifier::ModifierExt as _;
-use tessera_ui::{Callback, Dp, Modifier};
+use tessera_ui::{Callback, Dp, Modifier, tessera};
 
+#[tessera]
 pub fn component_gallery_screen(p: Palette, scale: f32, on_back: Option<Callback>) {
     let _ = lazy_column()
         .modifier(Modifier::new().fill_max_size())
@@ -21,91 +22,60 @@ pub fn component_gallery_screen(p: Palette, scale: f32, on_back: Option<Callback
             row()
                 .cross_axis_alignment(CrossAxisAlignment::Center)
                 .children(move || {
-                    ghost_icon(icons::CHEVRON_LEFT, p.text, "Back".into(), on_back);
+                    ghost_icon(icons::CHEVRON_LEFT, p.text, "Back".into())
+                        .on_click_optional(on_back);
                     spacer().modifier(Modifier::new().width(SPACE_8));
-                    txt(
-                        "Component Gallery".into(),
-                        FS_H1,
-                        700,
-                        p.text,
-                        Some("Inter"),
-                        Some(true),
-                        scale,
-                    );
+                    txt("Component Gallery".into(), FS_H1, 700, p.text, scale)
+                        .family("Inter")
+                        .single_line(true);
                 });
         })
         .item(move || {
             column().children(move || {
-                txt(
-                    "Buttons".into(),
-                    FS_SECTION,
-                    500,
-                    p.text_muted,
-                    Some("Inter"),
-                    Some(true),
-                    scale,
-                );
+                txt("Buttons".into(), FS_SECTION, 500, p.text_muted, scale)
+                    .family("Inter")
+                    .single_line(true);
                 spacer().modifier(Modifier::new().height(SPACE_8));
-                primary_button("Primary button (44dp)".into(), true, p, scale, None);
+                primary_button("Primary button (44dp)".into(), true, p, scale);
                 spacer().modifier(Modifier::new().height(SPACE_8));
-                primary_button("Disabled primary".into(), false, p, scale, None);
+                primary_button("Disabled primary".into(), false, p, scale);
                 spacer().modifier(Modifier::new().height(SPACE_8));
-                destructive_button("Destructive action".into(), p, scale, None);
+                destructive_button("Destructive action".into(), p, scale);
                 spacer().modifier(Modifier::new().height(SPACE_8));
-                secondary_button("Secondary outlined".into(), p, scale, None);
+                secondary_button("Secondary outlined".into(), p, scale);
             });
         })
         .item(move || {
-            top_pills("M".into(), Route::Home, 2, p, scale, None, None, None, None);
+            top_pills("M".into(), Route::Home, 2, p, scale);
         })
         .item(move || {
-            floating_dock(p, scale, None, None, None);
+            floating_dock(p, scale);
         })
         .item(move || {
-            grouped_list(p, move || {
-                list_row(
-                    "Standard row".into(),
-                    Some("Icon x=16, label x=54".into()),
-                    Some(icons::FILE_TEXT),
-                    None,
-                    Some("Value".into()),
-                    true,
-                    false,
-                    true,
-                    p,
-                    scale,
-                    None,
-                );
-                list_row(
-                    "Destructive row".into(),
-                    None,
-                    Some(icons::TRASH_2),
-                    None,
-                    None,
-                    false,
-                    true,
-                    false,
-                    p,
-                    scale,
-                    None,
-                );
+            grouped_list(p).children(move || {
+                list_row("Standard row".into(), true, false, true, p, scale)
+                    .subtitle("Icon x=16, label x=54".into())
+                    .leading_svg(icons::FILE_TEXT)
+                    .trailing_text("Value".into());
+                list_row("Destructive row".into(), false, true, false, p, scale)
+                    .leading_svg(icons::TRASH_2);
             });
         })
         .item(move || {
             row()
                 .cross_axis_alignment(CrossAxisAlignment::Center)
                 .children(move || {
-                    toggle_switch(true, p, None);
+                    toggle_switch(true, p);
                     spacer().modifier(Modifier::new().width(SPACE_12));
-                    toggle_switch(false, p, None);
+                    toggle_switch(false, p);
                     spacer().modifier(Modifier::new().width(SPACE_12));
-                    radio_dot(true, p, None);
+                    radio_dot(true, p);
                     spacer().modifier(Modifier::new().width(SPACE_8));
-                    radio_dot(false, p, None);
+                    radio_dot(false, p);
                     spacer().modifier(Modifier::new().width(SPACE_12));
-                    check_box(true, p, None);
+                    check_box(true, p);
                     spacer().modifier(Modifier::new().width(SPACE_8));
-                    check_box(false, p, None);
+                    check_box(false, p);
                     spacer().modifier(Modifier::new().width(SPACE_12));
                     status_pill("In progress".into(), p, scale);
                 });
@@ -116,14 +86,13 @@ pub fn component_gallery_screen(p: Palette, scale: f32, on_back: Option<Callback
                 0,
                 p,
                 scale,
-                None,
             );
         })
         .item(move || {
             progress_bar(0.6, p);
         })
         .item(move || {
-            layout_picker_grid(DatabaseViewKind::Table, p, scale, None);
+            layout_picker_grid(DatabaseViewKind::Table, p, scale);
         })
         .item(move || {
             row().children(move || {

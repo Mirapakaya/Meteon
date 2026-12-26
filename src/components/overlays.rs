@@ -11,16 +11,16 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Callback, Color, Dp, Modifier, RenderSlot};
+use tessera_ui::{Callback, Color, Dp, Modifier, RenderSlot, tessera};
 
+#[tessera]
 pub fn bottom_sheet(
     title: Option<String>,
     p: Palette,
     scale: f32,
     on_dismiss: Option<Callback>,
-    children: impl Fn() + Send + Sync + 'static,
+    children: Option<RenderSlot>,
 ) {
-    let slot = RenderSlot::new(children);
     boxed()
         .modifier(Modifier::new().fill_max_size())
         .children(move || {
@@ -68,15 +68,9 @@ pub fn bottom_sheet(
                                     )
                                     .main_axis_alignment(MainAxisAlignment::Center)
                                     .children(move || {
-                                        txt(
-                                            t.clone(),
-                                            FS_SHEET_TITLE,
-                                            600,
-                                            p.text,
-                                            Some("Inter"),
-                                            Some(true),
-                                            scale,
-                                        );
+                                        txt(t.clone(), FS_SHEET_TITLE, 600, p.text, scale)
+                                            .family("Inter")
+                                            .single_line(true);
                                     });
                             }
                             column()
@@ -85,12 +79,17 @@ pub fn bottom_sheet(
                                         .fill_max_width()
                                         .padding_symmetric(EDGE, SPACE_12),
                                 )
-                                .children(move || slot.render());
+                                .children(move || {
+                                    if let Some(c) = children {
+                                        c.render();
+                                    }
+                                });
                         });
                 });
         });
 }
 
+#[tessera]
 pub fn popover_card(
     align: Alignment,
     pad_top: Dp,
@@ -98,9 +97,8 @@ pub fn popover_card(
     width: Dp,
     p: Palette,
     on_dismiss: Option<Callback>,
-    children: impl Fn() + Send + Sync + 'static,
+    children: Option<RenderSlot>,
 ) {
-    let slot = RenderSlot::new(children);
     boxed()
         .modifier(Modifier::new().fill_max_size())
         .children(move || {
@@ -139,7 +137,11 @@ pub fn popover_card(
                                         .fill_max_width()
                                         .padding_symmetric(Dp(0.0), SPACE_4),
                                 )
-                                .children(move || slot.render());
+                                .children(move || {
+                                    if let Some(c) = children {
+                                        c.render();
+                                    }
+                                });
                         });
                     if pad_bottom.0 > 0.0 {
                         spacer().modifier(Modifier::new().height(pad_bottom));
@@ -149,6 +151,7 @@ pub fn popover_card(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[tessera]
 pub fn modal_dialog(
     title: String,
     message: String,
@@ -188,25 +191,13 @@ pub fn modal_dialog(
                         .modifier(Modifier::new().fill_max_width().padding_all(SPACE_20))
                         .children(move || {
                             let confirm_label = confirm_label.clone();
-                            txt(
-                                title.clone(),
-                                FS_H3,
-                                600,
-                                p.text,
-                                Some("Inter"),
-                                Some(false),
-                                scale,
-                            );
+                            txt(title.clone(), FS_H3, 600, p.text, scale)
+                                .family("Inter")
+                                .single_line(false);
                             spacer().modifier(Modifier::new().height(SPACE_8));
-                            txt(
-                                message.clone(),
-                                FS_SECTION,
-                                400,
-                                p.text_muted,
-                                Some("Inter"),
-                                Some(false),
-                                scale,
-                            );
+                            txt(message.clone(), FS_SECTION, 400, p.text_muted, scale)
+                                .family("Inter")
+                                .single_line(false);
                             spacer().modifier(Modifier::new().height(SPACE_16));
                             hline(p.divider);
                             spacer().modifier(Modifier::new().height(SPACE_12));
@@ -236,10 +227,10 @@ pub fn modal_dialog(
                                                     FS_SECTION,
                                                     500,
                                                     p.text,
-                                                    Some("Inter"),
-                                                    Some(true),
                                                     scale,
-                                                );
+                                                )
+                                                .family("Inter")
+                                                .single_line(true);
                                             });
                                     });
                                     spacer().modifier(Modifier::new().width(SPACE_8));
@@ -266,10 +257,10 @@ pub fn modal_dialog(
                                                     FS_SECTION,
                                                     600,
                                                     p.on_accent,
-                                                    Some("Inter"),
-                                                    Some(true),
                                                     scale,
-                                                );
+                                                )
+                                                .family("Inter")
+                                                .single_line(true);
                                             });
                                     });
                                 });
@@ -278,6 +269,7 @@ pub fn modal_dialog(
         });
 }
 
+#[tessera]
 pub fn toast_bar(
     message: String,
     p: Palette,
@@ -304,15 +296,9 @@ pub fn toast_bar(
                     .modifier(Modifier::new().padding_symmetric(SPACE_16, SPACE_12))
                     .cross_axis_alignment(CrossAxisAlignment::Center)
                     .children(move || {
-                        txt(
-                            message.clone(),
-                            FS_SECTION,
-                            500,
-                            fg,
-                            Some("Inter"),
-                            Some(true),
-                            scale,
-                        );
+                        txt(message.clone(), FS_SECTION, 500, fg, scale)
+                            .family("Inter")
+                            .single_line(true);
                         if let Some(ucb) = on_undo {
                             spacer().modifier(Modifier::new().width(SPACE_16));
                             surface()
@@ -321,15 +307,9 @@ pub fn toast_bar(
                                 })
                                 .on_click(move || ucb.call())
                                 .child(move || {
-                                    txt(
-                                        "Undo".into(),
-                                        FS_SECTION,
-                                        600,
-                                        p.accent,
-                                        Some("Inter"),
-                                        Some(true),
-                                        scale,
-                                    );
+                                    txt("Undo".into(), FS_SECTION, 600, p.accent, scale)
+                                        .family("Inter")
+                                        .single_line(true);
                                 });
                         }
                     });

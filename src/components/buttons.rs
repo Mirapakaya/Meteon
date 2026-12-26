@@ -2,6 +2,7 @@
 
 use crate::components::primitives::{icon_vec, txt};
 use crate::design::icons;
+use crate::design::icons::SvgBytes;
 use crate::design::tokens::*;
 use tessera_components::{
     alignment::{Alignment, CrossAxisAlignment, MainAxisAlignment},
@@ -9,8 +10,9 @@ use tessera_components::{
     row::row,
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Callback, Color, Dp, Modifier};
+use tessera_ui::{Callback, Color, Dp, Modifier, tessera};
 
+#[tessera]
 pub fn primary_button(
     label: String,
     enabled: bool,
@@ -34,18 +36,13 @@ pub fn primary_button(
     let label = label.clone();
     s.child(move || {
         let label = label.clone();
-        txt(
-            label.clone(),
-            FS_BODY,
-            600,
-            p.on_accent,
-            Some("Inter"),
-            Some(true),
-            scale,
-        );
+        txt(label.clone(), FS_BODY, 600, p.on_accent, scale)
+            .family("Inter")
+            .single_line(true);
     });
 }
 
+#[tessera]
 pub fn destructive_button(label: String, p: Palette, scale: f32, on_click: Option<Callback>) {
     let mut s = surface()
         .modifier(Modifier::new().fill_max_width().height(PRIMARY_BTN_H))
@@ -58,18 +55,13 @@ pub fn destructive_button(label: String, p: Palette, scale: f32, on_click: Optio
     let label = label.clone();
     s.child(move || {
         let label = label.clone();
-        txt(
-            label.clone(),
-            FS_BODY,
-            600,
-            p.on_accent,
-            Some("Inter"),
-            Some(true),
-            scale,
-        );
+        txt(label.clone(), FS_BODY, 600, p.on_accent, scale)
+            .family("Inter")
+            .single_line(true);
     });
 }
 
+#[tessera]
 pub fn secondary_button(label: String, p: Palette, scale: f32, on_click: Option<Callback>) {
     let mut s = surface()
         .modifier(Modifier::new().fill_max_width().height(PRIMARY_BTN_H))
@@ -86,18 +78,13 @@ pub fn secondary_button(label: String, p: Palette, scale: f32, on_click: Option<
     let label = label.clone();
     s.child(move || {
         let label = label.clone();
-        txt(
-            label.clone(),
-            FS_BODY,
-            500,
-            p.text,
-            Some("Inter"),
-            Some(true),
-            scale,
-        );
+        txt(label.clone(), FS_BODY, 500, p.text, scale)
+            .family("Inter")
+            .single_line(true);
     });
 }
 
+#[tessera]
 pub fn compact_pill_button(
     label: String,
     active: bool,
@@ -129,16 +116,17 @@ pub fn compact_pill_button(
                     FS_SECTION,
                     if active { 600 } else { 500 },
                     if active { p.accent } else { p.text },
-                    Some("Inter"),
-                    Some(true),
                     scale,
-                );
+                )
+                .family("Inter")
+                .single_line(true);
             });
     });
 }
 
+#[tessera]
 pub fn icon_circle(
-    svg: &'static [u8],
+    #[prop(into)] svg: SvgBytes,
     size: Dp,
     bg: Color,
     tint: Color,
@@ -155,14 +143,21 @@ pub fn icon_circle(
         s = s.on_click(move || cb.call());
     }
     s.child(move || {
-        icon_vec(svg, ICON_SIZE, tint);
+        icon_vec(svg.0, ICON_SIZE, tint);
     });
 }
 
-pub fn ghost_icon(svg: &'static [u8], tint: Color, label: String, on_click: Option<Callback>) {
-    icon_circle(svg, Dp(36.0), Color::TRANSPARENT, tint, label, on_click);
+#[tessera]
+pub fn ghost_icon(
+    #[prop(into)] svg: SvgBytes,
+    tint: Color,
+    label: String,
+    on_click: Option<Callback>,
+) {
+    icon_circle(svg, Dp(36.0), Color::TRANSPARENT, tint, label).on_click_optional(on_click);
 }
 
+#[tessera]
 pub fn split_blue_button(p: Palette, on_add: Option<Callback>, on_menu: Option<Callback>) {
     surface()
         .modifier(Modifier::new().height(Dp(32.0)))
@@ -210,6 +205,7 @@ pub fn split_blue_button(p: Palette, on_add: Option<Callback>, on_menu: Option<C
         });
 }
 
+#[tessera]
 pub fn text_action(label: String, color: Color, scale: f32, on_click: Option<Callback>) {
     let mut s = surface()
         .style(SurfaceStyle::Filled {
@@ -226,15 +222,9 @@ pub fn text_action(label: String, color: Color, scale: f32, on_click: Option<Cal
             .modifier(Modifier::new().padding_symmetric(SPACE_8, SPACE_6))
             .cross_axis_alignment(CrossAxisAlignment::Center)
             .children(move || {
-                txt(
-                    label.clone(),
-                    FS_BODY,
-                    500,
-                    color,
-                    Some("Inter"),
-                    Some(true),
-                    scale,
-                );
+                txt(label.clone(), FS_BODY, 500, color, scale)
+                    .family("Inter")
+                    .single_line(true);
             });
     });
 }

@@ -32,7 +32,7 @@ use tessera_components::{
 };
 use tessera_foundation::modifier::ModifierExt as _;
 use tessera_ui::{
-    Callback, Color, Modifier, WindowInsets, remember, system_back::system_back_handler, tessera,
+    Color, Modifier, WindowInsets, remember, system_back::system_back_handler, tessera,
 };
 
 /// Minimal invisible context carrier required by Tessera's `text` / `text_input` internals.
@@ -123,13 +123,8 @@ pub fn app() {
                         )
                         .children(move || {
                             if show_gallery {
-                                component_gallery_screen(
-                                    p,
-                                    scale,
-                                    Some(Callback::new(move || {
-                                        state.with_mut(|s| s.show_gallery = false)
-                                    })),
-                                );
+                                component_gallery_screen(p, scale)
+                                    .on_back(move || state.with_mut(|s| s.show_gallery = false));
                                 return;
                             }
 
@@ -181,30 +176,24 @@ pub fn app() {
                                     let route = route.clone();
                                     let initial = initial.clone();
                                     if show_top_pills {
-                                        top_pills(
-                                            initial,
-                                            route.clone(),
-                                            unread,
-                                            p,
-                                            scale,
-                                            Some(Callback::new(move || {
+                                        top_pills(initial, route.clone(), unread, p, scale)
+                                            .on_avatar(move || {
                                                 state.with_mut(|s| {
                                                     s.workspace_menu_open = !s.workspace_menu_open
                                                 })
-                                            })),
-                                            Some(Callback::new(move || {
+                                            })
+                                            .on_home(move || {
                                                 state.with_mut(|s| s.navigate(Route::Home))
-                                            })),
-                                            Some(Callback::new(move || {
+                                            })
+                                            .on_chats(move || {
                                                 state.with_mut(|s| {
                                                     s.assistant_open = true;
                                                     s.chats_sheet_open = true;
                                                 })
-                                            })),
-                                            Some(Callback::new(move || {
+                                            })
+                                            .on_inbox(move || {
                                                 state.with_mut(|s| s.navigate(Route::Inbox))
-                                            })),
-                                        );
+                                            });
                                     }
 
                                     match route {
@@ -256,38 +245,48 @@ pub fn app() {
                                         Route::Trash => {
                                             files_screen(state, "Trash".into(), 2, p, scale);
                                         }
-                                        Route::Tags | Route::TagView(_) => simple_tool_screen(
-                                            state,
-                                            "Tags".into(),
-                                            icons::TAGS,
-                                            "Tag pages with #hashtags inside the editor.".into(),
-                                            p,
-                                            scale,
-                                        ),
-                                        Route::MindMap(_) => simple_tool_screen(
-                                            state,
-                                            "Mind map".into(),
-                                            icons::NETWORK,
-                                            "Outline connected ideas locally.".into(),
-                                            p,
-                                            scale,
-                                        ),
-                                        Route::VaultManager => simple_tool_screen(
-                                            state,
-                                            "Workspaces".into(),
-                                            icons::FOLDER_OPEN,
-                                            "Manage local vault folders on this device.".into(),
-                                            p,
-                                            scale,
-                                        ),
-                                        Route::ImportExport => simple_tool_screen(
-                                            state,
-                                            "Import & export".into(),
-                                            icons::DOWNLOAD,
-                                            "Export Markdown, HTML, CSV, or local backups.".into(),
-                                            p,
-                                            scale,
-                                        ),
+                                        Route::Tags | Route::TagView(_) => {
+                                            simple_tool_screen(
+                                                state,
+                                                "Tags".into(),
+                                                icons::TAGS,
+                                                "Tag pages with #hashtags inside the editor."
+                                                    .into(),
+                                                p,
+                                                scale,
+                                            );
+                                        }
+                                        Route::MindMap(_) => {
+                                            simple_tool_screen(
+                                                state,
+                                                "Mind map".into(),
+                                                icons::NETWORK,
+                                                "Outline connected ideas locally.".into(),
+                                                p,
+                                                scale,
+                                            );
+                                        }
+                                        Route::VaultManager => {
+                                            simple_tool_screen(
+                                                state,
+                                                "Workspaces".into(),
+                                                icons::FOLDER_OPEN,
+                                                "Manage local vault folders on this device.".into(),
+                                                p,
+                                                scale,
+                                            );
+                                        }
+                                        Route::ImportExport => {
+                                            simple_tool_screen(
+                                                state,
+                                                "Import & export".into(),
+                                                icons::DOWNLOAD,
+                                                "Export Markdown, HTML, CSV, or local backups."
+                                                    .into(),
+                                                p,
+                                                scale,
+                                            );
+                                        }
                                         Route::Settings(tab) => {
                                             settings_screen(state, tab, p, scale);
                                         }
@@ -306,24 +305,21 @@ pub fn app() {
                                         color: Color::new(p.bg.r, p.bg.g, p.bg.b, 0.88),
                                     })
                                     .child(move || {
-                                        floating_dock(
-                                            p,
-                                            scale,
-                                            Some(Callback::new(move || {
+                                        floating_dock(p, scale)
+                                            .on_search(move || {
                                                 state.with_mut(|s| s.navigate(Route::Search))
-                                            })),
-                                            Some(Callback::new(move || {
+                                            })
+                                            .on_ask(move || {
                                                 state.with_mut(|s| {
                                                     s.chats_sheet_open = false;
                                                     s.assistant_open = true;
                                                 })
-                                            })),
-                                            Some(Callback::new(move || {
+                                            })
+                                            .on_new(move || {
                                                 state.with_mut(|s| {
                                                     s.new_menu_open = !s.new_menu_open
                                                 })
-                                            })),
-                                        );
+                                            });
                                     });
                             }
 
@@ -331,13 +327,8 @@ pub fn app() {
                             assistant_sheet(state, p, scale);
 
                             if let Some(msg) = toast {
-                                toast_bar(
-                                    msg,
-                                    p,
-                                    scale,
-                                    None,
-                                    Some(Callback::new(move || state.with_mut(|s| s.toast = None))),
-                                );
+                                toast_bar(msg, p, scale)
+                                    .on_dismiss(move || state.with_mut(|s| s.toast = None));
                             }
 
                             if preparing {

@@ -17,7 +17,7 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Callback, CallbackWith, Dp, Modifier, State, tessera};
+use tessera_ui::{Dp, Modifier, State, tessera};
 
 #[tessera]
 pub fn assistant_sheet(app: State<AppState>, p: Palette, scale: f32) {
@@ -67,38 +67,38 @@ pub fn assistant_sheet(app: State<AppState>, p: Palette, scale: f32) {
                         .cross_axis_alignment(CrossAxisAlignment::Center)
                         .children(move || {
                             let persona_name = persona_name.clone();
-                            ghost_icon(icons::CLOCK, p.text, "History".into(), Some(Callback::new(move || {
+                            ghost_icon(icons::CLOCK, p.text, "History".into()).on_click(move || {
                                 app.with_mut(|s| s.chats_sheet_open = !s.chats_sheet_open)
-                            })));
+                            });
                             spacer().modifier(Modifier::new().weight(1.0));
                             icon_vec(icons::SPARKLES, Dp(18.0), p.accent);
                             spacer().modifier(Modifier::new().width(SPACE_6));
-                            txt(persona_name, FS_SHEET_TITLE, 600, p.text, Some("Inter"), Some(true), scale);
+                            txt(persona_name, FS_SHEET_TITLE, 600, p.text, scale).family("Inter").single_line(true);
                             spacer().modifier(Modifier::new().weight(1.0));
-                            ghost_icon(icons::SQUARE_PEN, p.text, "New chat".into(), Some(Callback::new(move || {
+                            ghost_icon(icons::SQUARE_PEN, p.text, "New chat".into()).on_click(move || {
                                 app.with_mut(|s| s.start_new_chat())
-                            })));
-                            ghost_icon(icons::X, p.text_muted, "Close".into(), Some(Callback::new(move || {
+                            });
+                            ghost_icon(icons::X, p.text_muted, "Close".into()).on_click(move || {
                                 app.with_mut(|s| s.assistant_open = false)
-                            })));
+                            });
                         });
                     hline(p.divider);
 
                     if show_chats {
                         column().modifier(Modifier::new().fill_max_width().weight(1.0).padding_all(EDGE)).children(move || {
                             let chats = app.with(|s| s.local_chats.clone());
-                            txt("Chats".into(), FS_H2, 700, p.text, Some("Inter"), Some(true), scale);
+                            txt("Chats".into(), FS_H2, 700, p.text, scale).family("Inter").single_line(true);
                             spacer().modifier(Modifier::new().height(SPACE_12));
                             if chats.is_empty() {
                                 empty_state(icons::MESSAGE_CIRCLE, "No chats yet".into(), "Start a new conversation above.".into(), p, scale);
                             } else {
-                                grouped_list(p, move || {
+                                grouped_list(p).children(move || {
                                     let chats = app.with(|s| s.local_chats.clone());
                                     let len = chats.len();
                                     for (idx, c) in chats.into_iter().enumerate() {
-                                        list_row(c, Some("Local thread".into()), Some(icons::MESSAGE_CIRCLE), None, None, true, false, idx + 1 < len, p, scale, Some(Callback::new(move || {
+                                        list_row(c, true, false, idx + 1 < len, p, scale).subtitle("Local thread".into()).leading_svg(icons::MESSAGE_CIRCLE).on_click(move || {
                                             app.with_mut(|s| s.chats_sheet_open = false)
-                                        })));
+                                        });
                                     }
                                 });
                             }
@@ -111,16 +111,16 @@ pub fn assistant_sheet(app: State<AppState>, p: Palette, scale: f32) {
                             .children(move || {
                                 icon_vec(icons::SHIELD, Dp(40.0), p.text_muted);
                                 spacer().modifier(Modifier::new().height(SPACE_12));
-                                txt("Assistant is off by default".into(), FS_H2, 600, p.text, Some("Inter"), Some(true), scale);
+                                txt("Assistant is off by default".into(), FS_H2, 600, p.text, scale).family("Inter").single_line(true);
                                 spacer().modifier(Modifier::new().height(SPACE_8));
-                                txt("Enable in Settings to use your own API key. Every send asks for explicit consent and excludes locked notes.".into(), FS_SECTION, 400, p.text_muted, Some("Inter"), Some(false), scale);
+                                txt("Enable in Settings to use your own API key. Every send asks for explicit consent and excludes locked notes.".into(), FS_SECTION, 400, p.text_muted, scale).family("Inter").single_line(false);
                                 spacer().modifier(Modifier::new().height(SPACE_20));
-                                primary_button("Open Assistant Settings".into(), true, p, scale, Some(Callback::new(move || {
+                                primary_button("Open Assistant Settings".into(), true, p, scale).on_click(move || {
                                     app.with_mut(|s| {
                                         s.assistant_open = false;
                                         s.navigate(Route::Settings(SettingsTab::Assistant));
                                     });
-                                })));
+                                });
                             });
                     } else {
                         let msg_count = app.with(|s| s.assistant.messages.len());
@@ -142,9 +142,9 @@ pub fn assistant_sheet(app: State<AppState>, p: Palette, scale: f32) {
                                         .child(move || {
                                             let content = msg.content.clone();
                                             column().modifier(Modifier::new().padding_all(SPACE_12)).children(move || {
-                                                txt(if is_user { "You".into() } else { "Assistant".into() }, FS_CAPTION, 600, if is_user { p.text_muted } else { p.accent }, Some("Inter"), Some(true), scale);
+                                                txt(if is_user { "You".into() } else { "Assistant".into() }, FS_CAPTION, 600, if is_user { p.text_muted } else { p.accent }, scale).family("Inter").single_line(true);
                                                 spacer().modifier(Modifier::new().height(SPACE_4));
-                                                txt(content.clone(), FS_BODY, 400, p.text, Some("Inter"), Some(false), scale);
+                                                txt(content.clone(), FS_BODY, 400, p.text, scale).family("Inter").single_line(false);
                                             });
                                         });
                                 }
@@ -152,18 +152,18 @@ pub fn assistant_sheet(app: State<AppState>, p: Palette, scale: f32) {
 
                         if app.with(|s| s.assistant.pending_consent.is_some()) {
                             column().modifier(Modifier::new().fill_max_width().padding_symmetric(EDGE, SPACE_8)).children(move || {
-                                grouped_list(p, move || {
+                                grouped_list(p).children(move || {
                                     column().modifier(Modifier::new().padding_all(SPACE_12)).children(move || {
                                         if let Some(preview) = app.with(|s| s.assistant.pending_consent.clone()) {
-                                            txt(format!("Confirm send to {} ({} chars)", preview.provider, preview.char_count), FS_SECTION, 600, p.text, Some("Inter"), Some(false), scale);
+                                            txt(format!("Confirm send to {} ({} chars)", preview.provider, preview.char_count), FS_SECTION, 600, p.text, scale).family("Inter").single_line(false);
                                             spacer().modifier(Modifier::new().height(SPACE_4));
-                                            txt(format!("Pages: {} · Excluded sensitive: {}", preview.page_titles.len(), preview.excluded_sensitive_count), FS_CAPTION, 400, p.text_muted, Some("Inter"), Some(false), scale);
+                                            txt(format!("Pages: {} · Excluded sensitive: {}", preview.page_titles.len(), preview.excluded_sensitive_count), FS_CAPTION, 400, p.text_muted, scale).family("Inter").single_line(false);
                                         }
                                         spacer().modifier(Modifier::new().height(SPACE_8));
                                         row().children(move || {
-                                            compact_pill_button("Send".into(), true, p, scale, Some(Callback::new(move || app.with_mut(|s| s.send_assistant_confirmed()))));
+                                            compact_pill_button("Send".into(), true, p, scale).on_click(move || app.with_mut(|s| s.send_assistant_confirmed()));
                                             spacer().modifier(Modifier::new().width(SPACE_8));
-                                            compact_pill_button("Cancel".into(), false, p, scale, Some(Callback::new(move || app.with_mut(|s| s.assistant.pending_consent = None))));
+                                            compact_pill_button("Cancel".into(), false, p, scale).on_click(move || app.with_mut(|s| s.assistant.pending_consent = None));
                                         });
                                     });
                                 });
@@ -176,7 +176,7 @@ pub fn assistant_sheet(app: State<AppState>, p: Palette, scale: f32) {
                                 .item_spacing(SPACE_6)
                                 .items(AiProvider::ALL.len(), move |i| {
                                     let pr = AiProvider::ALL[i];
-                                    chip(pr.label().into(), pr == provider, p, scale, Some(Callback::new(move || app.with_mut(|s| s.selected_ai_provider = pr))));
+                                    chip(pr.label().into(), pr == provider, p, scale).on_click(move || app.with_mut(|s| s.selected_ai_provider = pr));
                                 });
                             spacer().modifier(Modifier::new().height(SPACE_8));
                             surface()
@@ -186,19 +186,19 @@ pub fn assistant_sheet(app: State<AppState>, p: Palette, scale: f32) {
                                 .child(move || {
                                     column().modifier(Modifier::new().fill_max_width().padding_all(SPACE_12)).children(move || {
                                         let draft = app.with(|s| s.assistant_draft.clone());
-                                        bare_input(draft, "Ask anything about unlocked notes…".into(), false, FS_BODY, 400, Some("Inter"), p, scale, Some(CallbackWith::new(move |v: String| {
+                                        bare_input(draft, "Ask anything about unlocked notes…".into(), false, FS_BODY, 400, p, scale).family("Inter").on_change(move |v: String| {
                                             app.with_mut(|s| s.assistant_draft = v.clone());
                                             v
-                                        })));
+                                        });
                                         spacer().modifier(Modifier::new().height(SPACE_8));
                                         row().modifier(Modifier::new().fill_max_width()).cross_axis_alignment(CrossAxisAlignment::Center).children(move || {
-                                            ghost_icon(icons::PLUS, p.text_muted, "Attach".into(), None);
-                                            ghost_icon(icons::SLIDERS_HORIZONTAL, p.text_muted, "Options".into(), Some(Callback::new(move || app.with_mut(|s| { s.assistant_open = false; s.navigate(Route::Settings(SettingsTab::Assistant)); }))));
+                                            ghost_icon(icons::PLUS, p.text_muted, "Attach".into());
+                                            ghost_icon(icons::SLIDERS_HORIZONTAL, p.text_muted, "Options".into()).on_click(move || app.with_mut(|s| { s.assistant_open = false; s.navigate(Route::Settings(SettingsTab::Assistant)); }));
                                             spacer().modifier(Modifier::new().weight(1.0));
                                             if in_flight {
-                                                compact_pill_button("Stop".into(), false, p, scale, Some(Callback::new(move || app.with_mut(|s| s.cancel_ai_worker()))));
+                                                compact_pill_button("Stop".into(), false, p, scale).on_click(move || app.with_mut(|s| s.cancel_ai_worker()));
                                             } else {
-                                                icon_circle(icons::ARROW_UP, Dp(34.0), p.accent, p.on_accent, "Send".into(), Some(Callback::new(move || app.with_mut(|s| s.preview_assistant_share()))));
+                                                icon_circle(icons::ARROW_UP, Dp(34.0), p.accent, p.on_accent, "Send".into()).on_click(move || app.with_mut(|s| s.preview_assistant_share()));
                                             }
                                         });
                                     });
