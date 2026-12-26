@@ -7,6 +7,9 @@ on:
     branches: [android-rust-rewrite]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   verify:
     name: Rust checks & tests
@@ -48,6 +51,7 @@ jobs:
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/build-tools/35.0.0" >> "$GITHUB_PATH"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android, armv7-linux-androideabi
@@ -56,11 +60,46 @@ jobs:
         run: cargo install cargo-tessera --locked
       - name: Build Android ARM64 release APK
         run: cargo tessera android build --release --arch arm64 --format apk
+      - name: Sign & align APK (uses repo secrets when present, else debug-signed alpha)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          RAW_APK="$(find gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)"
+          mkdir -p dist
+          zipalign -f -p 4 "$RAW_APK" dist/aligned.apk
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PW" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > /tmp/release.keystore
+            apksigner sign --ks /tmp/release.keystore --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KEYSTORE_PW" --key-pass "pass:$KEYSTORE_PW" --out dist/Meteon_4.0.0-alpha.1_arm64.apk dist/aligned.apk
+            rm -f /tmp/release.keystore
+            echo "SIGN_MODE=release-keystore" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v -keystore /tmp/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Meteon Alpha,O=Local,C=US"
+            apksigner sign --ks /tmp/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out dist/Meteon_4.0.0-alpha.1_arm64.apk dist/aligned.apk
+            rm -f /tmp/debug.keystore
+            echo "SIGN_MODE=debug-signed-alpha" >> "$GITHUB_ENV"
+          fi
+          apksigner verify --print-certs dist/Meteon_4.0.0-alpha.1_arm64.apk
+          (cd dist && sha256sum Meteon_4.0.0-alpha.1_arm64.apk > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: meteon-android-arm64-apk
-          path: gen/android/app/build/outputs/apk/**/*.apk
+          path: |
+            dist/Meteon_4.0.0-alpha.1_arm64.apk
+            dist/SHA256SUMS.txt
+      - name: Attach signed APK & SHA256 to v4.0.0-alpha.1 release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view v4.0.0-alpha.1 >/dev/null 2>&1; then
+            gh release create v4.0.0-alpha.1 --target android-rust-rewrite --prerelease --title "Meteon v4.0.0-alpha.1 (Android ARM64 Preview)" --notes "CI-built Android ARM64 preview APK (${SIGN_MODE})."
+          fi
+          gh release upload v4.0.0-alpha.1 dist/Meteon_4.0.0-alpha.1_arm64.apk dist/SHA256SUMS.txt --clobber
+          echo "Uploaded assets to v4.0.0-alpha.1 (${SIGN_MODE})."
 
   emulator-smoke:
     name: Emulator Smoke Test (x86_64)
@@ -73,6 +112,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - name: Enable KVM permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm || echo "WARNING: /dev/kvm unavailable"
       - name: Install Android SDK packages & NDK
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -95,13 +140,20 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_6
+          target: google_apis
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             APK="$(find gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)"
             adb install -r "$APK"
             adb shell am start -n org.phireox.meteon/com.tessera.TesseraGameActivity
-            sleep 6
+            sleep 8
             adb exec-out screencap -p > emulator-launch.png
+            adb logcat -d -t 120 > emulator-logcat.txt
+            ls -lh emulator-launch.png emulator-logcat.txt
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: emulator-screenshots
-          path: emulator-launch.png
+          path: |
+            emulator-launch.png
+            emulator-logcat.txt
