@@ -324,6 +324,7 @@ mod tests {
                     color: Some("#529CCA".into()),
                 }],
                 edges: vec![],
+                ..Default::default()
             },
             mindmaps: vec![MindMapDoc::new("mm1".into(), "Root".into())],
             flashcards: vec![Flashcard {

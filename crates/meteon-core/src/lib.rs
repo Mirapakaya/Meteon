@@ -14,6 +14,7 @@ pub mod mindmap;
 pub mod model;
 pub mod portability;
 pub mod repository;
+pub mod rich_text;
 pub mod search;
 pub mod storage;
 pub mod tasks;

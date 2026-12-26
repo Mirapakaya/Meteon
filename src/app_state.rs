@@ -805,36 +805,37 @@ impl AppState {
             return;
         }
         let now = now_unix();
+        let provider = self.selected_ai_provider;
+        let cfg = self.assistant.config_for(provider);
+        let context_titles: Vec<String> = self
+            .pages
+            .iter()
+            .filter(|p| can_share_page_with_ai(p))
+            .take(12)
+            .map(|p| p.display_title().to_string())
+            .collect();
+        let system_prompt = format!(
+            "You are a concise writing assistant inside Meteon, a local-first workspace. Unlocked page titles available: {}",
+            context_titles.join(", ")
+        );
         self.assistant.messages.push(AssistantMessage {
             id: Uuid::new_v4().to_string(),
             role: "user".into(),
-            content: prompt,
+            content: prompt.clone(),
             created_at: now,
-            provider: self.selected_ai_provider.label().into(),
+            provider: provider.label().into(),
         });
-        let cfg = self.assistant.config_for(self.selected_ai_provider);
-        let note = if !self.selected_ai_provider.is_local() && cfg.api_key.trim().is_empty() {
-            format!(
-                "No API key configured for {}. Add one in Settings → Assistant to send live requests.",
-                self.selected_ai_provider.label()
-            )
-        } else {
-            let shareable_count = self
-                .pages
-                .iter()
-                .filter(|p| can_share_page_with_ai(p))
-                .count();
-            format!(
-                "Consent verified for {} ({shareable_count} unlocked pages eligible; locked/encrypted excluded). Live HTTPS transport pending client integration.",
-                self.selected_ai_provider.label()
-            )
-        };
+        let reply_text =
+            match crate::ai_client::send_completion(provider, &cfg, &system_prompt, &prompt) {
+                Ok(ans) => ans,
+                Err(err) => format!("Error: {err}"),
+            };
         self.assistant.messages.push(AssistantMessage {
             id: Uuid::new_v4().to_string(),
             role: "assistant".into(),
-            content: note,
-            created_at: now,
-            provider: self.selected_ai_provider.label().into(),
+            content: reply_text,
+            created_at: now_unix(),
+            provider: provider.label().into(),
         });
         self.assistant.pending_consent = None;
         self.assistant_draft.clear();

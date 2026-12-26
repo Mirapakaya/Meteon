@@ -775,3 +775,179 @@ Lisbon,5,Planned
         );
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FilterCombinator {
+    And,
+    Or,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum FilterExpr {
+    Rule(FilterRule),
+    Group {
+        combinator: FilterCombinator,
+        items: Vec<FilterExpr>,
+    },
+}
+
+impl FilterExpr {
+    pub fn matches(&self, row: &DatabaseRow) -> bool {
+        match self {
+            FilterExpr::Rule(r) => {
+                let val = row
+                    .values
+                    .get(&r.property_id)
+                    .map(PropValue::as_display)
+                    .unwrap_or_default();
+                match r.op {
+                    FilterOp::Contains => val.to_lowercase().contains(&r.value.to_lowercase()),
+                    FilterOp::Equals => val.eq_ignore_ascii_case(&r.value),
+                    FilterOp::NotEquals => !val.eq_ignore_ascii_case(&r.value),
+                    FilterOp::GreaterThan => {
+                        val.parse::<f64>().unwrap_or(0.0) > r.value.parse::<f64>().unwrap_or(0.0)
+                    }
+                    FilterOp::LessThan => {
+                        val.parse::<f64>().unwrap_or(0.0) < r.value.parse::<f64>().unwrap_or(0.0)
+                    }
+                    FilterOp::IsEmpty => val.trim().is_empty(),
+                    FilterOp::IsChecked => {
+                        matches!(row.values.get(&r.property_id), Some(PropValue::Bool(true)))
+                    }
+                }
+            }
+            FilterExpr::Group { combinator, items } => {
+                if items.is_empty() {
+                    return true;
+                }
+                match combinator {
+                    FilterCombinator::And => items.iter().all(|it| it.matches(row)),
+                    FilterCombinator::Or => items.iter().any(|it| it.matches(row)),
+                }
+            }
+        }
+    }
+}
+
+/// Run enabled local automation rules matching a row's current status value.
+pub fn execute_automations(db: &mut DatabaseDef, row_id: &str) -> usize {
+    let mut fired = 0;
+    let rules = db.automations.clone();
+    let Some(row) = db.rows.iter_mut().find(|r| r.id == row_id) else {
+        return 0;
+    };
+    let status = row
+        .values
+        .get("status")
+        .map(PropValue::as_display)
+        .unwrap_or_default();
+    for rule in rules {
+        if rule.enabled && rule.trigger_status.eq_ignore_ascii_case(&status) {
+            row.values
+                .insert(rule.set_property, PropValue::Text(rule.set_value));
+            fired += 1;
+        }
+    }
+    fired
+}
+
+/// Resolve the first matching conditional color rule for a row.
+pub fn match_color_rule<'a>(db: &'a DatabaseDef, row: &DatabaseRow) -> Option<&'a str> {
+    for rule in &db.color_rules {
+        let val = row
+            .values
+            .get(&rule.property_id)
+            .map(PropValue::as_display)
+            .unwrap_or_default();
+        if val.eq_ignore_ascii_case(&rule.equals) {
+            return Some(rule.color.as_str());
+        }
+    }
+    None
+}
+
+/// Resolve linked row titles across databases for a Relation property.
+pub fn resolve_relation_titles(
+    all_dbs: &[DatabaseDef],
+    relation_db_id: &str,
+    row: &DatabaseRow,
+    prop_id: &str,
+) -> Vec<String> {
+    let Some(target_db) = all_dbs.iter().find(|d| d.id == relation_db_id) else {
+        return Vec::new();
+    };
+    let ids: Vec<String> = match row.values.get(prop_id) {
+        Some(PropValue::List(list)) => list.clone(),
+        Some(PropValue::Text(single)) if !single.is_empty() => vec![single.clone()],
+        _ => return Vec::new(),
+    };
+    ids.into_iter()
+        .filter_map(|id| {
+            target_db
+                .rows
+                .iter()
+                .find(|r| r.id == id)
+                .map(|r| r.title.clone())
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod advanced_db_tests {
+    use super::*;
+
+    #[test]
+    fn nested_and_or_filters_automations_relations_and_colors_work() {
+        let mut db = sample_travel_database(0);
+        db.automations.push(AutomationRule {
+            id: "a1".into(),
+            name: "Auto tag visited".into(),
+            trigger_status: "Visited".into(),
+            set_property: "badge".into(),
+            set_value: "Completed".into(),
+            enabled: true,
+        });
+        db.color_rules.push(ColorRule {
+            property_id: "status".into(),
+            equals: "Visited".into(),
+            color: "green".into(),
+        });
+        let row_id = db.rows[0].id.clone();
+        assert_eq!(execute_automations(&mut db, &row_id), 1);
+        assert_eq!(
+            db.rows[0].values.get("badge"),
+            Some(&PropValue::Text("Completed".into()))
+        );
+        assert_eq!(match_color_rule(&db, &db.rows[0]), Some("green"));
+
+        let expr = FilterExpr::Group {
+            combinator: FilterCombinator::And,
+            items: vec![
+                FilterExpr::Rule(FilterRule {
+                    property_id: "status".into(),
+                    op: FilterOp::Equals,
+                    value: "Visited".into(),
+                }),
+                FilterExpr::Group {
+                    combinator: FilterCombinator::Or,
+                    items: vec![
+                        FilterExpr::Rule(FilterRule {
+                            property_id: "rating".into(),
+                            op: FilterOp::GreaterThan,
+                            value: "4".into(),
+                        }),
+                        FilterExpr::Rule(FilterRule {
+                            property_id: "badge".into(),
+                            op: FilterOp::Equals,
+                            value: "Never".into(),
+                        }),
+                    ],
+                },
+            ],
+        };
+        assert!(expr.matches(&db.rows[0]));
+        assert!(!expr.matches(&db.rows[1]));
+    }
+}

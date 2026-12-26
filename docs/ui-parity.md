@@ -1,54 +1,34 @@
-# Meteon UI Parity Checklist
+# Meteon UI & Feature Parity (Evidence-Based Reset)
 
-Every route, screen, view, dialog, menu, setting, command, and shortcut present at `pre-redesign-2.5.3` (`e88f120`). Nothing listed here may disappear.
+Statuses follow strict evidence rules — no feature is marked `Fully verified` until unit tests, persistence, Android runtime testing, and screenshot comparison all pass.
 
-## Routes & Core Screens
-- [x] `home` (`Home.tsx`) — workspace header, recents, favourites, tasks/journal/views links, page tree
-- [x] `page` (`PageView.tsx`, `PageEditor.tsx`) — cover, icon, title, properties, rich block editor, block handle `+`, slash menu, columns, synced blocks, comments, find bar, lightbox, crop dialog, source editor
-- [x] `tasks` (`TasksCalendar.tsx`, `TaskDetails.tsx`, `RepeatBar.tsx`, `ReminderOffsets.tsx`)
-- [x] `notifications` / **Inbox** (`NotificationsView.tsx`) — unread notifications & reminders
-- [x] `journal` (`JournalView.tsx`, `DailyNav.tsx`, `MonthPicker.tsx`)
-- [x] `templates` (`TemplatesView.tsx`, `TemplateDialog.tsx`)
-- [x] `trash` (`Views.tsx`)
-- [x] `archive` (`Views.tsx`)
-- [x] `files` (`FilesView.tsx`)
-- [x] `tags` & `tag` (`TagsView.tsx`, `TagColorMenu.tsx`)
-- [x] `graph` (`GraphView.tsx`) — global & local graph with filters/groups
-- [x] `review` (`ReviewView.tsx`) — spaced repetition flashcards
-- [x] `search` (`SearchView.tsx`, `SearchPicker.tsx`)
-- [x] `agent` (`AgentClientView.tsx`) — ACP agent view
+Allowed statuses:
+`Not started` | `Core model implemented` | `UI partially implemented` | `UI implemented` | `Persistence verified` | `Unit tests passed` | `Integration tests passed` | `Android runtime tested` | `Screenshot comparison completed` | `Fully verified`
 
-## Database Views & Tools
-- [x] Table, Board, Calendar, List, Gallery, Timeline, Chart, Form, Dashboard
-- [x] New: **Map** (offline SVG coordinate plot, zero tile/network requests) & **Feed**
-- [x] Properties, FilterRuleEditor, Sorts, Grouping (`Grouped.tsx`), SubItems, RollupOptions, RelationOptions, FormulaWords, ColorRules, ButtonEditor, AutomationsPanel, BulkEdit, CsvDialog, DatabaseDescription, DatabaseSettings (`openIn`: page / side / center), RowLayout, DateProperty, FilesProperty, PlaceInput, EmbeddedDatabase
-
-## Canvas & Visual Tools
-- [x] Infinite Canvas (`CanvasView.tsx`, `CanvasParts.tsx`, `EmbeddedCanvas.tsx`)
-- [x] Mind Map (`MindMapView.tsx`)
-- [x] Handwriting (paper modes)
-
-## Chrome, Overlays & Dialogs
-- [x] Sidebar (`Sidebar.tsx`), TabBar (`TabBar.tsx`), TopBar (`TopBar.tsx`), Peek (`Peek.tsx`), MobileNav (`MobileNav.tsx`)
-- [x] CommandPalette (`CommandPalette.tsx`), Menu (`Menu.tsx`), Popover (`Popover.tsx`), Select (`Select.tsx`), Sheet (`Sheet.tsx`)
-- [x] Dialogs: `settings`, `shortcuts`, `welcome`, `newVault`, `move`, `history`, `icon`, `emoji`, `source`, `math`, `template`, `encrypt`, `pair`, `capture`, `sessionManager`, `csv`, `import`
-- [x] VaultChooser (`VaultChooser.tsx`), QuickCaptureWindow (`QuickCaptureWindow.tsx`), ErrorBoundary (`ErrorBoundary.tsx`)
-
-## Assistant & Agent Panels
-- [x] `AssistantPanel.tsx` — built-in chat, allow-listed actions, genuine undo, >20 confirmation, retry/switch model/copy details, consent prompt
-- [x] `ModelPicker.tsx` — searchable, Free/Paid/Tools/Vision/Reasoning/Long context/Local/Favourites with counts
-- [x] `MemorySettings.tsx` — on-device memory outside vault (view/edit/delete/pause/clear)
-- [x] `AssistantSettings.tsx`, `AcpSettings.tsx`, `AgentClientView.tsx`, `EmbeddedAgentBlock.tsx`, `FloatingAgentChat.tsx`, `SessionManagerModal.tsx`
-
-## Settings Sections
-- [x] Appearance (theme, palette, accent, font, width, text scale, colorful icons)
-- [x] Editor / Language (`LanguageSettings.tsx`) / Sync (`SyncSettings.tsx`) / Plugins (`PluginSettings.tsx`) / Assistant / Vault / About (Source code row removed per user preference)
-
-## Commands & Keyboard Shortcuts
-- [x] Tabs: `tab.new`, `tab.close`, `tab.duplicate`, `tab.reopen`, `tab.closeOthers`
-- [x] Navigation: `go.back`, `go.forward`, `go.home`, `go.journal`, `go.tasks`, `go.trash`, `go.archive`, `go.notifications`, `go.templates`, `go.graph`, `go.review`, `go.tags`, `daily.today`, `page.localGraph`, `search`, `search.all`, `page.find`, `page.history`
-- [x] Split panes: `view.split`, `view.swapSplit`, `view.closeSplit`
-- [x] Pages: `page.new`, `page.newSubpage`, `page.newDatabase`, `page.newCanvas`, `page.newMindMap`, `page.newHandwriting`, `page.fromTemplate`, `page.favorite`, `page.archive`, `page.move`, `page.duplicate`, `page.exportMarkdown`, `page.exportPdf`, `page.trash`, `page.publish`
-- [x] Vault & Data: `vault.open`, `vault.reveal`, `capture`, `data.importMarkdown`, `data.exportAll`, `data.publish`, `data.backup`, `data.restore`
-- [x] View: `view.sidebar`, `view.reading`, `view.focus`, `view.fullscreen`, `view.theme`, `view.settings`, `view.shortcuts`
-- [x] Assistant / ACP: `assistant.toggle`, `acp.newChat`, `acp.newChatInDir`, `acp.sessionManager`, `acp.toggleFloating`, `acp.exportChat`, `acp.approvePermission`, `acp.rejectPermission`
+| Feature Area | Core / Engine | Persistence | UI | Tests | Android Runtime | Screenshot Diff | Status |
+|---|---|---|---|---|---|---|---|
+| Repository split (`Meteon-3.0.0` + `Meteon`) | Done | N/A | N/A | Verified | N/A | N/A | Verified |
+| Vault loading & atomic `workspace.json` + `.md` | `repository.rs` | Yes | Wired | Integration test passed | Pending | Pending | Integration tests passed |
+| Legacy vault discovery & SHA-256 migration | `migration.rs` | Yes | `vault_manager_screen` | Unit test passed | Pending | Pending | Unit tests passed |
+| Real system clock & Gregorian calendar math | `clock.rs` | N/A | Wired | Unit tests passed | Pending | Pending | Unit tests passed |
+| Rich-text inline spans & selection model | `rich_text.rs` | Model ready | Pending swap from per-block `text_field` | Unit tests passed | Pending | Pending | Core model implemented |
+| Page editor (block CRUD, slash sheet, undo/redo) | `editor.rs` | Yes | `page.rs` | Unit test passed | Pending | Pending | UI partially implemented |
+| Page actions sheet (3-up font picker, duplicate, lock) | `model.rs` | Yes | Wired | Pending | Pending | Pending | UI partially implemented |
+| Threaded local comments | `comments.rs` | Model ready | Partial | Unit test passed | Pending | Pending | Core model implemented |
+| Database engine (19 types, 22 rollups, formula, CSV) | `database.rs`, `formula.rs` | Yes | `databases.rs` | Unit tests passed | Pending | Pending | Unit tests passed |
+| Nested AND/OR filters, automations, color rules | `database.rs` | Yes | Pending builder UI | Unit test passed | Pending | Pending | Core model implemented |
+| 11 distinct database view renderers | `database.rs` | Yes | `databases.rs` | Build verified | Pending | Pending | UI partially implemented |
+| Tasks, recurrence, dependencies | `tasks.rs` | Yes | `workspace_views.rs` | Unit tests passed | Pending | Pending | Unit tests passed |
+| Calendar (Day/Week/Month grid) | `clock.rs`, `tasks.rs` | Yes | `workspace_views.rs` | Unit test passed | Pending | Pending | UI partially implemented |
+| Journal & Inbox | `model.rs` | Yes | `workspace_views.rs` | Build verified | Pending | Pending | UI partially implemented |
+| 19 Offline templates (zero meetings) | `templates.rs` | Yes | `workspace_views.rs` | Unit test passed | Pending | Pending | Unit tests passed |
+| Search, tags, wiki-links, graph | `search.rs`, `graph.rs` | Yes | `extra_views.rs`, `workspace_views.rs` | Unit tests passed | Pending | Pending | UI partially implemented |
+| Canvas + handwriting strokes + undo/redo | `canvas.rs` | Yes | List/controls (spatial drag pending) | Unit tests passed | Pending | Pending | Core model implemented |
+| Mind maps (tree, collapse, layout, Canvas export) | `mindmap.rs` | Yes | `extra_views.rs` | Unit test passed | Pending | Pending | Unit tests passed |
+| Flashcards (SM-2) | `flashcards.rs` | Yes | `workspace_views.rs` | Unit test passed | Pending | Pending | Unit tests passed |
+| Import / Export (HTML, CSV, JSON backup) | `portability.rs`, `storage.rs` | Yes | `extra_views.rs` | Unit tests passed | Pending | Pending | Unit tests passed |
+| PDF viewer & annotations | Not started | No | No | None | Pending | Pending | Not started |
+| Optional AI (consent, retry, key redaction, HTTPS) | `assistant.rs`, `ai_client.rs` | Yes | `assistant.rs` | Unit tests passed | Pending | Pending | Core + HTTPS client wired |
+| Android JNI (SAF, Photo Picker, Keystore, Alarms, Share) | `platform/android.rs` | `getFilesDir` only | Honest readout | N/A | Pending | N/A | Pending JNI bindings |
+| Accessibility (TalkBack) | Upstream Tessera gap | N/A | Semantic labels | N/A | Pending | N/A | Blocked upstream |
+| i18n (EN/ES/PT/RU) | `i18n.rs` | Yes | Drawer + Settings | Build verified | Pending | Pending | UI partially implemented |

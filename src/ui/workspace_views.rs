@@ -677,6 +677,49 @@ pub fn flashcards_screen(app: State<AppState>, palette: Palette) {
             text("Flashcards").size(TEXT_TITLE).color(palette.text);
         })
         .item(move || {
+            let q_draft = app.with(|s| s.flashcard_new_q.clone());
+            let a_draft = app.with(|s| s.flashcard_new_a.clone());
+            card_container(palette).child(move || {
+                let qd = q_draft.clone();
+                let ad = a_draft.clone();
+                column()
+                    .modifier(Modifier::new().fill_max_width().padding_all(SPACE_MD))
+                    .children(move || {
+                        let qd = qd.clone();
+                        let ad = ad.clone();
+                        text_field()
+                            .outlined()
+                            .modifier(Modifier::new().fill_max_width())
+                            .initial_text(qd)
+                            .placeholder("Question...")
+                            .text_color(palette.text)
+                            .on_change(move |v: String| {
+                                app.with_mut(|s| s.flashcard_new_q = v.clone());
+                                v
+                            });
+                        spacer().modifier(Modifier::new().height(SPACE_XS));
+                        text_field()
+                            .outlined()
+                            .modifier(Modifier::new().fill_max_width())
+                            .initial_text(ad)
+                            .placeholder("Answer...")
+                            .text_color(palette.text)
+                            .on_change(move |v: String| {
+                                app.with_mut(|s| s.flashcard_new_a = v.clone());
+                                v
+                            });
+                        spacer().modifier(Modifier::new().height(SPACE_XS));
+                        action_pill("Add flashcard".to_string(), true, palette).on_click(
+                            move || {
+                                app.with_mut(|s| {
+                                    let q = s.flashcard_new_q.clone();
+                                    let a = s.flashcard_new_a.clone();
+                                    s.add_flashcard("General", &q, &a);
+                                });
+                            },
+                        );
+                    });
+            });
             text(format!("{count} cards in local SM-2 deck"))
                 .size(TEXT_SMALL)
                 .color(palette.text_muted);

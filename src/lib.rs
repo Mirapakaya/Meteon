@@ -1,3 +1,4 @@
+mod ai_client;
 mod app;
 mod app_state;
 mod design;

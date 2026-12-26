@@ -174,7 +174,11 @@ impl MindMapDoc {
                 })
             })
             .collect();
-        CanvasDoc { nodes, edges }
+        CanvasDoc {
+            nodes,
+            edges,
+            ..Default::default()
+        }
     }
 }
 
