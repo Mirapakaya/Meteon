@@ -341,26 +341,30 @@ jobs:
             # Measured from p5-00-tools-bottom: Templates=1915, Files=1785, Tags=1660, Flashcards=1530, Mind map=1405, Canvas=1280, Graph=1150
             adb shell input tap 350 1915; sleep 1.5; shot p5-06-templates
             adb shell input tap 88 215; sleep 1.2
-            # Phase 6: Graph, Canvas, Mind map, Flashcards, Tags, PDF notes (re-scroll deterministically each return)
-            adb shell input swipe 540 1800 540 800 1400; sleep 0.8
-            adb shell input tap 350 1570; sleep 1.5; shot p6-03-graph
-            adb shell input tap 88 215; sleep 1.2
-            adb shell input swipe 540 1800 540 800 1400; sleep 0.8
-            adb shell input tap 350 1695; sleep 1.5; shot p6-01-canvas
-            adb shell input tap 88 215; sleep 1.2
-            adb shell input swipe 540 1800 540 800 1400; sleep 0.8
-            adb shell input tap 350 1825; sleep 1.5; shot p6-02-mindmap
-            adb shell input tap 88 215; sleep 1.2
-            adb shell input swipe 540 1800 540 800 1400; sleep 0.8
-            adb shell input tap 350 1950; sleep 1.5; shot p6-04-flashcards
+            # Phase 6: measured from bottom-scrolled Home (p5-00-tools-bottom.png: Graph=1090, Canvas=1220, MindMap=1350, Flashcards=1480, Tags=1610, PDF=1870)
+            adb shell input swipe 540 1900 540 400 1200; sleep 0.8
+            adb shell input swipe 540 1900 540 400 1200; sleep 0.8
+            adb shell input tap 350 1090; sleep 1.5; shot p6-03-graph
             adb shell input tap 88 215; sleep 1.2
             adb shell input swipe 540 1900 540 400 1200; sleep 0.8
             adb shell input swipe 540 1900 540 400 1200; sleep 0.8
-            adb shell input tap 350 1530; sleep 1.5; shot p6-05-tags
+            adb shell input tap 350 1220; sleep 1.5; shot p6-01-canvas
             adb shell input tap 88 215; sleep 1.2
             adb shell input swipe 540 1900 540 400 1200; sleep 0.8
             adb shell input swipe 540 1900 540 400 1200; sleep 0.8
-            adb shell input tap 350 1785; sleep 1.5; shot p6-06-pdf-notes
+            adb shell input tap 350 1350; sleep 1.5; shot p6-02-mindmap
+            adb shell input tap 88 215; sleep 1.2
+            adb shell input swipe 540 1900 540 400 1200; sleep 0.8
+            adb shell input swipe 540 1900 540 400 1200; sleep 0.8
+            adb shell input tap 350 1480; sleep 1.5; shot p6-04-flashcards
+            adb shell input tap 88 215; sleep 1.2
+            adb shell input swipe 540 1900 540 400 1200; sleep 0.8
+            adb shell input swipe 540 1900 540 400 1200; sleep 0.8
+            adb shell input tap 350 1610; sleep 1.5; shot p6-05-tags
+            adb shell input tap 88 215; sleep 1.2
+            adb shell input swipe 540 1900 540 400 1200; sleep 0.8
+            adb shell input swipe 540 1900 540 400 1200; sleep 0.8
+            adb shell input tap 350 1870; sleep 1.5; shot p6-06-pdf-notes
             adb shell input tap 88 215; sleep 1.2
             # Capture Search (privacy-safe index & snippets)
             adb shell input tap 105 2240; sleep 1.6; shot s09-search

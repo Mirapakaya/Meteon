@@ -8,7 +8,8 @@ use crate::{
         home::{home_overlays, home_screen},
         inbox::{inbox_overlays, inbox_screen},
         knowledge::{
-            canvas_overlays, mindmap_overlays, mindmap_screen, pdf_notes_screen, tags_screen,
+            canvas_overlays, canvas_screen, flashcards_screen, graph_screen, mindmap_overlays,
+            mindmap_screen, pdf_notes_screen, tags_screen,
         },
         onboarding::{
             create_profile_screen, preparing_overlay, splash_screen, tips_screen, use_case_screen,
@@ -18,9 +19,8 @@ use crate::{
         search::search_screen,
         settings::settings_screen,
         tools::{
-            calendar_screen, canvas_screen, files_screen, flashcards_screen, graph_screen,
-            journal_screen, quick_capture_screen, simple_tool_screen, task_overlays, tasks_screen,
-            workspaces_screen,
+            calendar_screen, files_screen, journal_screen, quick_capture_screen,
+            simple_tool_screen, task_overlays, tasks_screen, workspaces_screen,
         },
     },
 };
