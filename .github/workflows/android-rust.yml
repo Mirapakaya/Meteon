@@ -327,22 +327,23 @@ jobs:
             adb shell input tap 700 355; sleep 1.2; shot p5-04-inbox-reminder
             adb shell input tap 540 300; sleep 1.0
             adb shell input tap 260 210; sleep 1.4
-            # Scroll down on Home to Tools (Tasks y=1380, Calendar y=1510, Journal y=1640)
-            adb shell input swipe 540 1800 540 800 300; sleep 1.0
-            adb shell input tap 350 1380; sleep 1.5; shot p5-01-tasks
-            adb shell input tap 350 660; sleep 1.4; shot p5-02-task-detail
-            adb shell input tap 540 300; sleep 1.0
-            adb shell input tap 940 215; sleep 1.5; shot p5-03-calendar-agenda
-            adb shell input tap 100 215; sleep 1.2
-            adb shell input tap 100 215; sleep 1.2
-            # Capture Journal & Templates from Home Tools
-            adb shell input tap 350 1640; sleep 1.5; shot p5-05-journal
-            adb shell input tap 100 215; sleep 1.2
-            adb shell input swipe 540 1900 540 500 300; sleep 1.0
-            adb shell input tap 350 1770; sleep 1.5; shot p5-06-templates
-            adb shell input tap 100 215; sleep 1.2
-            adb shell input swipe 540 500 540 1900 300; sleep 1.0
-            adb shell input swipe 540 500 540 1900 300; sleep 1.0
+            # Deterministic zero-fling drags from Home (scroll resets to 0 on return)
+            adb shell input swipe 540 1800 540 800 1400; sleep 1.0; shot p5-00-tools-scrolled
+            adb shell input tap 350 1295; sleep 1.5; shot p5-01-tasks
+            adb shell input tap 350 680; sleep 1.4; shot p5-02-task-detail
+            adb shell input tap 540 250; sleep 1.0
+            adb shell input tap 930 215; sleep 1.5; shot p5-03-calendar-agenda
+            adb shell input tap 88 215; sleep 1.2
+            adb shell input tap 88 215; sleep 1.2
+            # Re-scroll Home deterministically for Journal
+            adb shell input swipe 540 1800 540 800 1400; sleep 1.0
+            adb shell input tap 350 1551; sleep 1.5; shot p5-05-journal
+            adb shell input tap 88 215; sleep 1.2
+            # Scroll Home to bottom deterministically for Templates
+            adb shell input swipe 540 1900 540 400 1200; sleep 0.8
+            adb shell input swipe 540 1900 540 400 1200; sleep 0.8; shot p5-00-tools-bottom
+            adb shell input tap 350 1768; sleep 1.5; shot p5-06-templates
+            adb shell input tap 88 215; sleep 1.2
             # Capture Search (privacy-safe index & snippets)
             adb shell input tap 105 2240; sleep 1.6; shot s09-search
             adb shell input tap 975 2240; sleep 1.4
