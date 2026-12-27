@@ -302,22 +302,24 @@ jobs:
             adb shell am start -W -n org.phireox.meteon/com.tessera.TesseraGameActivity || true
             sleep 6.0
             shot s06-home-light
-            # Phase 4: open seeded Travel Log database and capture views + row peek
+            # Phase 4: open seeded Travel Log database and capture views + sheets
             adb shell input tap 350 1970; sleep 1.8; shot p4-01-db-table
-            # Open Kyoto Autumn Walk row detail peek (editable 19-property sheet)
-            adb shell input tap 400 620; sleep 1.5; shot p4-02-db-row-peek
-            adb shell input keyevent 4; sleep 1.0
-            # Switch to Board chip and Calendar chip
-            adb shell input tap 290 365; sleep 1.4; shot p4-03-db-board
-            adb shell input tap 490 365; sleep 1.4; shot p4-04-db-calendar
+            # Open Kyoto Autumn Walk row detail peek (scrollable 19-property editor)
+            adb shell input tap 400 600; sleep 1.5; shot p4-02-db-row-peek
+            # Dismiss bottom sheet by tapping scrim (also avoids double-back)
+            adb shell input tap 540 300; sleep 1.1
+            # Switch to Board, Calendar, and Gallery chips
+            adb shell input tap 280 365; sleep 1.4; shot p4-03-db-board
+            adb shell input tap 480 365; sleep 1.4; shot p4-04-db-calendar
+            adb shell input tap 805 365; sleep 1.4; shot p4-05-db-gallery
             # Open Layout picker (11 layouts)
-            adb shell input tap 995 210; sleep 1.3; shot p4-05-db-layout-picker
-            adb shell input keyevent 4; sleep 0.9
-            # Open View settings sheet
-            adb shell input tap 790 210; sleep 1.3; shot p4-06-db-settings
-            adb shell input keyevent 4; sleep 0.9
-            # Back to Home
-            adb shell input tap 70 210; sleep 1.4
+            adb shell input tap 1000 195; sleep 1.3; shot p4-06-db-layout-picker
+            adb shell input tap 540 300; sleep 1.0
+            # Open View settings sheet (verify scrollable list + Export CSV)
+            adb shell input tap 825 195; sleep 1.3; shot p4-07-db-settings
+            adb shell input tap 540 300; sleep 1.0
+            # Back to Home via top-left chevron
+            adb shell input tap 80 195; sleep 1.4
             # Capture Inbox (verifies subtitle row padding fix)
             adb shell input tap 675 210; sleep 1.6; shot s43-inbox
             adb shell input tap 260 210; sleep 1.4

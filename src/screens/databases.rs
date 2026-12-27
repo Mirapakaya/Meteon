@@ -1191,33 +1191,38 @@ fn calendar_view(app: State<AppState>, db_id: String, p: Palette, scale: f32) {
         })
         .item(move || {
             let day_rows = day_rows.clone();
-            grouped_list(p).children(move || {
-                let len = day_rows.len();
-                if len == 0 {
-                    list_row(
-                        "No entries on this day".into(),
-                        false,
-                        false,
-                        false,
-                        p,
-                        scale,
-                    )
-                    .leading_svg(icons::CALENDAR);
-                } else {
-                    for (idx, (rid, rt, st)) in day_rows.iter().cloned().enumerate() {
-                        let mut lr = list_row(rt, true, false, idx + 1 < len, p, scale)
-                            .leading_svg(icons::FILE_TEXT)
-                            .on_click(move || {
-                                app.with_mut(|s| s.selected_db_row = Some(rid.clone()));
-                            });
-                        if !st.is_empty() {
-                            lr = lr.trailing_text(st);
+            column()
+                .modifier(Modifier::new().fill_max_width())
+                .children(move || {
+                    let day_rows = day_rows.clone();
+                    grouped_list(p).children(move || {
+                        let len = day_rows.len();
+                        if len == 0 {
+                            list_row(
+                                "No entries on this day".into(),
+                                false,
+                                false,
+                                false,
+                                p,
+                                scale,
+                            )
+                            .leading_svg(icons::CALENDAR);
+                        } else {
+                            for (idx, (rid, rt, st)) in day_rows.iter().cloned().enumerate() {
+                                let mut lr = list_row(rt, true, false, idx + 1 < len, p, scale)
+                                    .leading_svg(icons::FILE_TEXT)
+                                    .on_click(move || {
+                                        app.with_mut(|s| s.selected_db_row = Some(rid.clone()));
+                                    });
+                                if !st.is_empty() {
+                                    lr = lr.trailing_text(st);
+                                }
+                                let _ = lr;
+                            }
                         }
-                        let _ = lr;
-                    }
-                }
-            });
-            spacer().modifier(Modifier::new().height(Dp(80.0)));
+                    });
+                    spacer().modifier(Modifier::new().height(Dp(80.0)));
+                });
         });
 }
 
@@ -1756,25 +1761,38 @@ fn chart_view(app: State<AppState>, db_id: String, p: Palette, scale: f32) {
             let groupable_props = groupable_props.clone();
             let active_pid = active_pid.clone();
             let k_chip = k_chip.clone();
-            if groupable_props.len() > 1 {
-                lazy_row()
-                    .scrollbar_behavior(ScrollBarBehavior::Hidden)
-                    .modifier(Modifier::new().fill_max_width())
-                    .item_spacing(SPACE_6)
-                    .items(groupable_props.len(), move |i| {
-                        let (pid, pname) = groupable_props[i].clone();
-                        let k_c = k_chip.clone();
-                        let active = pid == active_pid;
-                        chip(pname, active, p, scale).on_click(move || {
-                            app.with_mut(|s| s.set_db_chart_prop(&k_c, Some(pid.clone())));
-                        });
-                    });
-                spacer().modifier(Modifier::new().height(SPACE_12));
-            }
+            column()
+                .modifier(Modifier::new().fill_max_width())
+                .children(move || {
+                    let groupable_props = groupable_props.clone();
+                    let active_pid = active_pid.clone();
+                    let k_chip = k_chip.clone();
+                    if groupable_props.len() > 1 {
+                        lazy_row()
+                            .scrollbar_behavior(ScrollBarBehavior::Hidden)
+                            .modifier(Modifier::new().fill_max_width())
+                            .item_spacing(SPACE_6)
+                            .items(groupable_props.len(), move |i| {
+                                let (pid, pname) = groupable_props[i].clone();
+                                let k_c = k_chip.clone();
+                                let active = pid == active_pid;
+                                chip(pname, active, p, scale).on_click(move || {
+                                    app.with_mut(|s| s.set_db_chart_prop(&k_c, Some(pid.clone())));
+                                });
+                            });
+                        spacer().modifier(Modifier::new().height(SPACE_12));
+                    }
+                });
         })
         .item(move || {
-            chart_bars_card(format!("Rows by {active_name}"), buckets.clone(), p, scale);
-            spacer().modifier(Modifier::new().height(Dp(80.0)));
+            let active_name = active_name.clone();
+            let buckets = buckets.clone();
+            column()
+                .modifier(Modifier::new().fill_max_width())
+                .children(move || {
+                    chart_bars_card(format!("Rows by {active_name}"), buckets.clone(), p, scale);
+                    spacer().modifier(Modifier::new().height(Dp(80.0)));
+                });
         });
 }
 
@@ -1880,11 +1898,16 @@ fn dashboard_view(app: State<AppState>, db_id: String, p: Palette, scale: f32) {
                 });
         })
         .item(move || {
-            if !buckets.is_empty() {
-                spacer().modifier(Modifier::new().height(SPACE_16));
-                chart_bars_card("Breakdown".into(), buckets.clone(), p, scale);
-            }
-            spacer().modifier(Modifier::new().height(Dp(80.0)));
+            let buckets = buckets.clone();
+            column()
+                .modifier(Modifier::new().fill_max_width())
+                .children(move || {
+                    if !buckets.is_empty() {
+                        spacer().modifier(Modifier::new().height(SPACE_16));
+                        chart_bars_card("Breakdown".into(), buckets.clone(), p, scale);
+                    }
+                    spacer().modifier(Modifier::new().height(Dp(80.0)));
+                });
         });
 }
 
@@ -2028,56 +2051,65 @@ fn form_view(app: State<AppState>, db_id: String, p: Palette, scale: f32) {
             let props = props.clone();
             let k_sub = k_sub.clone();
             let draft = draft.clone();
-            grouped_list(p).children(move || {
-                let props = props.clone();
-                let k_sub = k_sub.clone();
-                let draft = draft.clone();
-                column()
-                    .modifier(Modifier::new().fill_max_width().padding_all(SPACE_16))
-                    .children(move || {
+            column()
+                .modifier(Modifier::new().fill_max_width())
+                .children(move || {
+                    let props = props.clone();
+                    let k_sub = k_sub.clone();
+                    let draft = draft.clone();
+                    grouped_list(p).children(move || {
+                        let props = props.clone();
                         let k_sub = k_sub.clone();
-                        txt("New entry".into(), FS_SHEET_TITLE, 600, p.text, scale)
-                            .family("Inter")
-                            .single_line(true);
-                        spacer().modifier(Modifier::new().height(SPACE_8));
-                        txt("Title".into(), FS_CAPTION, 600, p.text_muted, scale)
-                            .family("Inter")
-                            .single_line(true);
-                        spacer().modifier(Modifier::new().height(Dp(4.0)));
-                        bare_input(
-                            draft.clone(),
-                            "Entry title…".into(),
-                            false,
-                            FS_BODY,
-                            400,
-                            p,
-                            scale,
-                        )
-                        .family("Inter")
-                        .sync_key(format!("db-form-title-{k_sub}"))
-                        .sync_rev(form_rev)
-                        .single_line(true)
-                        .on_change(move |v: String| {
-                            app.with_mut(|s| s.db_new_row_title = v.clone());
-                            v
-                        });
-                        hline(p.divider);
-                        for pr in props.iter().cloned() {
-                            let cur_val = app.with(|s| {
-                                s.db_form_values
-                                    .get(&pr.id)
-                                    .cloned()
-                                    .unwrap_or(PropValue::Null)
+                        let draft = draft.clone();
+                        column()
+                            .modifier(Modifier::new().fill_max_width().padding_all(SPACE_16))
+                            .children(move || {
+                                let k_sub = k_sub.clone();
+                                txt("New entry".into(), FS_SHEET_TITLE, 600, p.text, scale)
+                                    .family("Inter")
+                                    .single_line(true);
+                                spacer().modifier(Modifier::new().height(SPACE_8));
+                                txt("Title".into(), FS_CAPTION, 600, p.text_muted, scale)
+                                    .family("Inter")
+                                    .single_line(true);
+                                spacer().modifier(Modifier::new().height(Dp(4.0)));
+                                bare_input(
+                                    draft.clone(),
+                                    "Entry title…".into(),
+                                    false,
+                                    FS_BODY,
+                                    400,
+                                    p,
+                                    scale,
+                                )
+                                .family("Inter")
+                                .sync_key(format!("db-form-title-{k_sub}"))
+                                .sync_rev(form_rev)
+                                .single_line(true)
+                                .on_change(move |v: String| {
+                                    app.with_mut(|s| s.db_new_row_title = v.clone());
+                                    v
+                                });
+                                hline(p.divider);
+                                for pr in props.iter().cloned() {
+                                    let cur_val = app.with(|s| {
+                                        s.db_form_values
+                                            .get(&pr.id)
+                                            .cloned()
+                                            .unwrap_or(PropValue::Null)
+                                    });
+                                    form_prop_field(app, pr, cur_val, form_rev, p, scale);
+                                }
+                                spacer().modifier(Modifier::new().height(SPACE_16));
+                                primary_button("Submit".into(), true, p, scale).on_click(
+                                    move || {
+                                        app.with_mut(|s| s.submit_db_form(&k_sub));
+                                    },
+                                );
                             });
-                            form_prop_field(app, pr, cur_val, form_rev, p, scale);
-                        }
-                        spacer().modifier(Modifier::new().height(SPACE_16));
-                        primary_button("Submit".into(), true, p, scale).on_click(move || {
-                            app.with_mut(|s| s.submit_db_form(&k_sub));
-                        });
                     });
-            });
-            spacer().modifier(Modifier::new().height(Dp(80.0)));
+                    spacer().modifier(Modifier::new().height(Dp(80.0)));
+                });
         });
 }
 
@@ -2187,24 +2219,29 @@ fn map_view(app: State<AppState>, db_id: String, p: Palette, scale: f32) {
         )
         .item(move || {
             let coords = coords.clone();
-            row()
-                .cross_axis_alignment(CrossAxisAlignment::Center)
+            column()
+                .modifier(Modifier::new().fill_max_width())
                 .children(move || {
-                    icon_vec(icons::MAP, Dp(16.0), p.text_muted);
-                    spacer().modifier(Modifier::new().width(SPACE_6));
-                    txt(
-                        format!("Offline coordinate map · {len} pins (no network tiles)"),
-                        FS_CAPTION,
-                        500,
-                        p.text_muted,
-                        scale,
-                    )
-                    .family("Inter")
-                    .single_line(true);
+                    let coords = coords.clone();
+                    row()
+                        .cross_axis_alignment(CrossAxisAlignment::Center)
+                        .children(move || {
+                            icon_vec(icons::MAP, Dp(16.0), p.text_muted);
+                            spacer().modifier(Modifier::new().width(SPACE_6));
+                            txt(
+                                format!("Offline coordinate map · {len} pins (no network tiles)"),
+                                FS_CAPTION,
+                                500,
+                                p.text_muted,
+                                scale,
+                            )
+                            .family("Inter")
+                            .single_line(true);
+                        });
+                    spacer().modifier(Modifier::new().height(SPACE_8));
+                    map_canvas(app, coords.clone(), p);
+                    spacer().modifier(Modifier::new().height(SPACE_12));
                 });
-            spacer().modifier(Modifier::new().height(SPACE_8));
-            map_canvas(app, coords, p);
-            spacer().modifier(Modifier::new().height(SPACE_12));
         })
         .items(len, move |i| {
             let (rid, lbl, coord, _lat, _lng) = pins[i].clone();
@@ -2404,7 +2441,12 @@ fn view_settings_sheet(app: State<AppState>, db_id: String, p: Palette, scale: f
                 .scrollbar_behavior(ScrollBarBehavior::Hidden)
                 .modifier(Modifier::new().fill_max_width().height(Dp(440.0)))
                 .item(move || {
-                    view_settings_body(app, db_id.clone(), p, scale);
+                    let db_id = db_id.clone();
+                    column()
+                        .modifier(Modifier::new().fill_max_width())
+                        .children(move || {
+                            view_settings_body(app, db_id.clone(), p, scale);
+                        });
                 });
         });
 }
@@ -2709,7 +2751,12 @@ fn properties_sheet(app: State<AppState>, db_id: String, p: Palette, scale: f32)
                 .scrollbar_behavior(ScrollBarBehavior::Hidden)
                 .modifier(Modifier::new().fill_max_width().height(Dp(460.0)))
                 .item(move || {
-                    properties_body(app, db_id.clone(), p, scale);
+                    let db_id = db_id.clone();
+                    column()
+                        .modifier(Modifier::new().fill_max_width())
+                        .children(move || {
+                            properties_body(app, db_id.clone(), p, scale);
+                        });
                 });
         });
 }
@@ -2828,7 +2875,12 @@ fn filters_sheet(app: State<AppState>, db_id: String, p: Palette, scale: f32) {
                 .scrollbar_behavior(ScrollBarBehavior::Hidden)
                 .modifier(Modifier::new().fill_max_width().height(Dp(420.0)))
                 .item(move || {
-                    filters_body(app, db_id.clone(), p, scale);
+                    let db_id = db_id.clone();
+                    column()
+                        .modifier(Modifier::new().fill_max_width())
+                        .children(move || {
+                            filters_body(app, db_id.clone(), p, scale);
+                        });
                 });
         });
 }
@@ -2949,7 +3001,12 @@ fn sort_group_sheet(app: State<AppState>, db_id: String, p: Palette, scale: f32)
                 .scrollbar_behavior(ScrollBarBehavior::Hidden)
                 .modifier(Modifier::new().fill_max_width().height(Dp(400.0)))
                 .item(move || {
-                    sort_group_body(app, db_id.clone(), p, scale);
+                    let db_id = db_id.clone();
+                    column()
+                        .modifier(Modifier::new().fill_max_width())
+                        .children(move || {
+                            sort_group_body(app, db_id.clone(), p, scale);
+                        });
                 });
         });
 }
@@ -3066,7 +3123,12 @@ fn color_rules_sheet(app: State<AppState>, db_id: String, p: Palette, scale: f32
         .title("Color rules".into())
         .on_dismiss(move || app.with_mut(|s| s.db_color_rules_open = false))
         .children(move || {
-            color_rules_body(app, db_id.clone(), p, scale);
+            let db_id = db_id.clone();
+            column()
+                .modifier(Modifier::new().fill_max_width())
+                .children(move || {
+                    color_rules_body(app, db_id.clone(), p, scale);
+                });
         });
 }
 
@@ -3180,7 +3242,12 @@ fn automations_sheet(app: State<AppState>, db_id: String, p: Palette, scale: f32
         .title("Automations".into())
         .on_dismiss(move || app.with_mut(|s| s.db_automations_open = false))
         .children(move || {
-            automations_body(app, db_id.clone(), p, scale);
+            let db_id = db_id.clone();
+            column()
+                .modifier(Modifier::new().fill_max_width())
+                .children(move || {
+                    automations_body(app, db_id.clone(), p, scale);
+                });
         });
 }
 
@@ -3193,46 +3260,52 @@ fn import_csv_sheet(app: State<AppState>, db_id: String, p: Palette, scale: f32)
         .children(move || {
             let draft = draft.clone();
             let k_imp = db_id.clone();
-            txt(
-                "Paste CSV with header row (e.g. Title,Status,Rating)".into(),
-                FS_CAPTION,
-                400,
-                p.text_muted,
-                scale,
-            )
-            .family("Inter")
-            .single_line(true);
-            spacer().modifier(Modifier::new().height(SPACE_8));
-            surface()
-                .modifier(Modifier::new().fill_max_width().height(Dp(140.0)))
-                .style(SurfaceStyle::FilledOutlined {
-                    fill_color: p.card,
-                    border_color: p.divider,
-                    border_width: Dp(1.0),
-                })
-                .shape(Shape::rounded_rectangle(RADIUS_8))
-                .child(move || {
-                    bare_input(
-                        draft.clone(),
-                        "Title,Status\nEntry,Planned".into(),
-                        false,
+            column()
+                .modifier(Modifier::new().fill_max_width())
+                .children(move || {
+                    let draft = draft.clone();
+                    let k_imp = k_imp.clone();
+                    txt(
+                        "Paste CSV with header row (e.g. Title,Status,Rating)".into(),
                         FS_CAPTION,
                         400,
-                        p,
+                        p.text_muted,
                         scale,
                     )
-                    .family("JetBrains Mono")
-                    .sync_key("db-csv-draft".into())
-                    .on_change(move |v: String| {
-                        app.with_mut(|s| s.db_csv_draft = v.clone());
-                        v
+                    .family("Inter")
+                    .single_line(true);
+                    spacer().modifier(Modifier::new().height(SPACE_8));
+                    surface()
+                        .modifier(Modifier::new().fill_max_width().height(Dp(140.0)))
+                        .style(SurfaceStyle::FilledOutlined {
+                            fill_color: p.card,
+                            border_color: p.divider,
+                            border_width: Dp(1.0),
+                        })
+                        .shape(Shape::rounded_rectangle(RADIUS_8))
+                        .child(move || {
+                            bare_input(
+                                draft.clone(),
+                                "Title,Status\nEntry,Planned".into(),
+                                false,
+                                FS_CAPTION,
+                                400,
+                                p,
+                                scale,
+                            )
+                            .family("JetBrains Mono")
+                            .sync_key("db-csv-draft".into())
+                            .on_change(move |v: String| {
+                                app.with_mut(|s| s.db_csv_draft = v.clone());
+                                v
+                            });
+                        });
+                    spacer().modifier(Modifier::new().height(SPACE_12));
+                    primary_button("Import rows".into(), true, p, scale).on_click(move || {
+                        app.with_mut(|s| s.import_db_csv_draft(&k_imp));
                     });
+                    spacer().modifier(Modifier::new().height(SPACE_12));
                 });
-            spacer().modifier(Modifier::new().height(SPACE_12));
-            primary_button("Import rows".into(), true, p, scale).on_click(move || {
-                app.with_mut(|s| s.import_db_csv_draft(&k_imp));
-            });
-            spacer().modifier(Modifier::new().height(SPACE_12));
         });
 }
 
@@ -3657,7 +3730,12 @@ fn row_detail_sheet(app: State<AppState>, db_id: String, p: Palette, scale: f32)
                 .scrollbar_behavior(ScrollBarBehavior::Hidden)
                 .modifier(Modifier::new().fill_max_width().height(Dp(480.0)))
                 .item(move || {
-                    row_detail_body(app, db_id.clone(), p, scale);
+                    let db_id = db_id.clone();
+                    column()
+                        .modifier(Modifier::new().fill_max_width())
+                        .children(move || {
+                            row_detail_body(app, db_id.clone(), p, scale);
+                        });
                 });
         });
 }

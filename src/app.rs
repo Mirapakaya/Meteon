@@ -205,11 +205,7 @@ pub fn app() {
                             let show_top_pills = matches!(route, Route::Home | Route::Inbox);
                             let show_dock = matches!(
                                 route,
-                                Route::Home
-                                    | Route::Inbox
-                                    | Route::Tasks
-                                    | Route::Journal
-                                    | Route::Database(_)
+                                Route::Home | Route::Inbox | Route::Tasks | Route::Journal
                             );
 
                             let corrupt_warning_b = corrupt_warning.clone();
