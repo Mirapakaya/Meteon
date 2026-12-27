@@ -134,8 +134,14 @@ pub fn bare_input(
         }
         let want_focus = auto_focus.unwrap_or(false);
         let prev_want_focus = remember(|| false);
+        let focus_countdown = remember(|| 0u8);
         if want_focus && !prev_want_focus.get() {
+            focus_countdown.set(2);
+        }
+        let rem = focus_countdown.get();
+        if rem > 0 {
             c.with(|ctrl| ctrl.request_focus());
+            focus_countdown.set(rem - 1);
         }
         prev_want_focus.set(want_focus);
         Some(c)

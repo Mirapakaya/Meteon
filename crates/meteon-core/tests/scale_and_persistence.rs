@@ -44,6 +44,9 @@ fn thousand_page_workspace_persists_reopens_and_searches() {
             extra_frontmatter: BTreeMap::new(),
             file_path: Some(format!("Note-{i:04}.md")),
             comments: Vec::new(),
+            small_text: false,
+            full_width: false,
+            font: None,
         });
         docs.insert(
             id,

@@ -47,6 +47,14 @@ fn line_indent(line: &str) -> (u8, &str) {
     (indent, line[spaces..].trim_end())
 }
 
+fn parse_md_link(rest: &str) -> Option<(&str, &str)> {
+    let close_bracket = rest.find("](")?;
+    let label = &rest[..close_bracket];
+    let after = &rest[close_bracket + 2..];
+    let close_paren = after.rfind(')')?;
+    Some((label, &after[..close_paren]))
+}
+
 pub fn parse_markdown_blocks(markdown: &str) -> BlockDoc {
     let mut blocks = Vec::new();
     let lines = markdown
@@ -73,8 +81,14 @@ pub fn parse_markdown_blocks(markdown: &str) -> BlockDoc {
                 code_lines.push(lines[i].as_str());
                 i += 1;
             }
-            let mut b = Block::new(BlockKind::Code, code_lines.join("\n"));
             let lang_clean = lang.trim();
+            let is_diagram = matches!(lang_clean, "mermaid" | "diagram" | "flowchart");
+            let kind = if is_diagram {
+                BlockKind::Diagram
+            } else {
+                BlockKind::Code
+            };
+            let mut b = Block::new(kind, code_lines.join("\n"));
             if !lang_clean.is_empty() {
                 b.language = Some(lang_clean.to_string());
             }
@@ -84,12 +98,61 @@ pub fn parse_markdown_blocks(markdown: &str) -> BlockDoc {
         }
         if trimmed == "---" || trimmed == "***" {
             blocks.push(Block::new(BlockKind::Divider, ""));
-        } else if let Some(text) = trimmed.strip_prefix("# ") {
-            blocks.push(Block::new(BlockKind::Heading1, text));
-        } else if let Some(text) = trimmed.strip_prefix("## ") {
-            blocks.push(Block::new(BlockKind::Heading2, text));
+        } else if trimmed == "[toc]" {
+            blocks.push(Block::new(BlockKind::Contents, ""));
+        } else if trimmed == "[breadcrumb]" {
+            blocks.push(Block::new(BlockKind::Breadcrumb, ""));
+        } else if let Some(inner) = trimmed
+            .strip_prefix("<!-- meteon:")
+            .and_then(|s| s.strip_suffix(" -->"))
+        {
+            if let Some(rest) = inner.strip_prefix("synced:") {
+                let (id, text) = rest.split_once('|').unwrap_or((rest, ""));
+                let mut b = Block::new(BlockKind::SyncedBlock, text);
+                if !id.is_empty() {
+                    b.target_id = Some(id.to_string());
+                }
+                blocks.push(b);
+            } else if let Some(rest) = inner.strip_prefix("button:") {
+                let (target, label) = rest.split_once('|').unwrap_or(("", rest));
+                let mut b = Block::new(BlockKind::Button, label);
+                if !target.is_empty() {
+                    b.target_id = Some(target.to_string());
+                }
+                blocks.push(b);
+            } else if let Some(id) = inner.strip_prefix("embed_page:") {
+                let mut b = Block::new(BlockKind::EmbeddedPage, id);
+                b.target_id = Some(id.to_string());
+                blocks.push(b);
+            } else if let Some(id) = inner.strip_prefix("embed_db:") {
+                let mut b = Block::new(BlockKind::EmbeddedDatabase, id);
+                b.target_id = Some(id.to_string());
+                blocks.push(b);
+            } else if let Some(id) = inner.strip_prefix("canvas:") {
+                let mut b = Block::new(BlockKind::CanvasEmbed, id);
+                b.target_id = Some(id.to_string());
+                blocks.push(b);
+            } else if let Some(json) = inner.strip_prefix("columns:") {
+                let mut b = Block::new(BlockKind::Columns, "");
+                if let Ok(cols) = serde_json::from_str::<Vec<String>>(json) {
+                    b.table_rows = vec![cols];
+                }
+                blocks.push(b);
+            } else if let Some(json) = inner.strip_prefix("tabs:") {
+                let mut b = Block::new(BlockKind::Tabs, "");
+                if let Ok(rows) = serde_json::from_str::<Vec<Vec<String>>>(json) {
+                    b.table_rows = rows;
+                }
+                blocks.push(b);
+            }
+        } else if let Some(text) = trimmed.strip_prefix("#### ") {
+            blocks.push(Block::new(BlockKind::Heading4, text));
         } else if let Some(text) = trimmed.strip_prefix("### ") {
             blocks.push(Block::new(BlockKind::Heading3, text));
+        } else if let Some(text) = trimmed.strip_prefix("## ") {
+            blocks.push(Block::new(BlockKind::Heading2, text));
+        } else if let Some(text) = trimmed.strip_prefix("# ") {
+            blocks.push(Block::new(BlockKind::Heading1, text));
         } else if let Some(rest) = trimmed
             .strip_prefix("- [x] ")
             .or_else(|| trimmed.strip_prefix("- [X] "))
@@ -113,6 +176,16 @@ pub fn parse_markdown_blocks(markdown: &str) -> BlockDoc {
             let mut b = Block::new(BlockKind::Callout, rest);
             b.indent = indent;
             blocks.push(b);
+        } else if let Some(rest) = trimmed.strip_prefix("> [#] ") {
+            let mut b = Block::new(BlockKind::ToggleHeading, rest);
+            b.expanded = true;
+            b.indent = indent;
+            blocks.push(b);
+        } else if let Some(rest) = trimmed.strip_prefix("> [#>] ") {
+            let mut b = Block::new(BlockKind::ToggleHeading, rest);
+            b.expanded = false;
+            b.indent = indent;
+            blocks.push(b);
         } else if let Some(rest) = trimmed.strip_prefix("> [v] ") {
             let mut b = Block::new(BlockKind::Toggle, rest);
             b.expanded = true;
@@ -132,6 +205,44 @@ pub fn parse_markdown_blocks(markdown: &str) -> BlockDoc {
             .and_then(|s| s.strip_suffix("$$"))
         {
             blocks.push(Block::new(BlockKind::Equation, rest.trim()));
+        } else if let Some(rest) = trimmed.strip_prefix("![")
+            && let Some((alt, target)) = parse_md_link(rest)
+        {
+            let mut b = Block::new(BlockKind::Image, alt);
+            if !target.is_empty() {
+                b.target_id = Some(target.to_string());
+            }
+            if !alt.is_empty() {
+                b.alt_text = Some(alt.to_string());
+            }
+            blocks.push(b);
+        } else if let Some(rest) = trimmed.strip_prefix('[')
+            && let Some((label, target)) = parse_md_link(rest)
+            && let Some((kind, caption)) = match label {
+                l if l.starts_with("video:") => {
+                    Some((BlockKind::Video, l.trim_start_matches("video:").trim()))
+                }
+                l if l.starts_with("audio:") => {
+                    Some((BlockKind::Audio, l.trim_start_matches("audio:").trim()))
+                }
+                l if l.starts_with("pdf:") => {
+                    Some((BlockKind::Pdf, l.trim_start_matches("pdf:").trim()))
+                }
+                l if l.starts_with("file:") => {
+                    Some((BlockKind::File, l.trim_start_matches("file:").trim()))
+                }
+                l if l.starts_with("bookmark:") => Some((
+                    BlockKind::Bookmark,
+                    l.trim_start_matches("bookmark:").trim(),
+                )),
+                _ => None,
+            }
+        {
+            let mut b = Block::new(kind, caption);
+            if !target.is_empty() {
+                b.target_id = Some(target.to_string());
+            }
+            blocks.push(b);
         } else if let Some(pos) = trimmed
             .find(". ")
             .filter(|&p| p > 0 && trimmed[..p].chars().all(|c| c.is_ascii_digit()))
@@ -143,7 +254,12 @@ pub fn parse_markdown_blocks(markdown: &str) -> BlockDoc {
             .strip_prefix("[[")
             .and_then(|s| s.strip_suffix("]]"))
         {
-            blocks.push(Block::new(BlockKind::PageLink, inner));
+            let (target, label) = inner.split_once('|').unwrap_or(("", inner));
+            let mut b = Block::new(BlockKind::PageLink, label);
+            if !target.is_empty() {
+                b.target_id = Some(target.to_string());
+            }
+            blocks.push(b);
         } else if let Some(rest) = trimmed.strip_prefix('@')
             && !rest.is_empty()
             && !rest.contains(' ')
@@ -195,6 +311,7 @@ pub fn serialize_blocks_markdown(doc: &BlockDoc) -> String {
             BlockKind::Heading1 => out.push(format!("# {}", block.text)),
             BlockKind::Heading2 => out.push(format!("## {}", block.text)),
             BlockKind::Heading3 => out.push(format!("### {}", block.text)),
+            BlockKind::Heading4 => out.push(format!("#### {}", block.text)),
             BlockKind::BulletList => out.push(format!("{pad}- {}", block.text)),
             BlockKind::NumberedList => {
                 let num = ordinals[idx].unwrap_or(1);
@@ -208,27 +325,99 @@ pub fn serialize_blocks_markdown(doc: &BlockDoc) -> String {
                 let marker = if block.expanded { "v" } else { ">" };
                 out.push(format!("{pad}> [{marker}] {}", block.text));
             }
+            BlockKind::ToggleHeading => {
+                let marker = if block.expanded { "#" } else { "#>" };
+                out.push(format!("{pad}> [{marker}] {}", block.text));
+            }
             BlockKind::Quote => out.push(format!("{pad}> {}", block.text)),
             BlockKind::Callout => out.push(format!("{pad}> [!NOTE] {}", block.text)),
             BlockKind::Divider => out.push("---".to_string()),
+            BlockKind::Contents => out.push("[toc]".to_string()),
+            BlockKind::Breadcrumb => out.push("[breadcrumb]".to_string()),
             BlockKind::Code => {
                 let lang = block.language.as_deref().unwrap_or("");
+                out.push(format!("```{lang}\n{}\n```", block.text));
+            }
+            BlockKind::Diagram => {
+                let lang = block.language.as_deref().unwrap_or("mermaid");
                 out.push(format!("```{lang}\n{}\n```", block.text));
             }
             BlockKind::Equation => out.push(format!("$${}$$", block.text)),
             BlockKind::Table => {
                 if let Some(head) = block.table_rows.first() {
-                    out.push(format!("| {} |", head.join(" | ")));
+                    let mut table_lines = vec![format!("| {} |", head.join(" | "))];
                     let sep = head.iter().map(|_| "---").collect::<Vec<_>>().join(" | ");
-                    out.push(format!("| {sep} |"));
+                    table_lines.push(format!("| {sep} |"));
                     for row in block.table_rows.iter().skip(1) {
-                        out.push(format!("| {} |", row.join(" | ")));
+                        table_lines.push(format!("| {} |", row.join(" | ")));
                     }
+                    out.push(table_lines.join("\n"));
                 }
             }
-            BlockKind::PageLink => out.push(format!("[[{}]]", block.text)),
+            BlockKind::Columns => {
+                let cols = block.table_rows.first().cloned().unwrap_or_default();
+                let json = serde_json::to_string(&cols).unwrap_or_else(|_| "[]".into());
+                out.push(format!("<!-- meteon:columns:{json} -->"));
+            }
+            BlockKind::Tabs => {
+                let json = serde_json::to_string(&block.table_rows).unwrap_or_else(|_| "[]".into());
+                out.push(format!("<!-- meteon:tabs:{json} -->"));
+            }
+            BlockKind::Image => {
+                let alt = block.alt_text.as_deref().unwrap_or(&block.text);
+                let target = block.target_id.as_deref().unwrap_or("");
+                out.push(format!("![{alt}]({target})"));
+            }
+            BlockKind::Video => {
+                let target = block.target_id.as_deref().unwrap_or("");
+                out.push(format!("[video:{}]({target})", block.text));
+            }
+            BlockKind::Audio => {
+                let target = block.target_id.as_deref().unwrap_or("");
+                out.push(format!("[audio:{}]({target})", block.text));
+            }
+            BlockKind::Pdf => {
+                let target = block.target_id.as_deref().unwrap_or("");
+                out.push(format!("[pdf:{}]({target})", block.text));
+            }
+            BlockKind::File => {
+                let target = block.target_id.as_deref().unwrap_or("");
+                out.push(format!("[file:{}]({target})", block.text));
+            }
+            BlockKind::Bookmark => {
+                let target = block.target_id.as_deref().unwrap_or("");
+                out.push(format!("[bookmark:{}]({target})", block.text));
+            }
+            BlockKind::PageLink => {
+                if let Some(tid) = block.target_id.as_deref()
+                    && !tid.is_empty()
+                {
+                    out.push(format!("[[{tid}|{}]]", block.text));
+                } else {
+                    out.push(format!("[[{}]]", block.text));
+                }
+            }
+            BlockKind::EmbeddedPage => {
+                let tid = block.target_id.as_deref().unwrap_or(&block.text);
+                out.push(format!("<!-- meteon:embed_page:{tid} -->"));
+            }
+            BlockKind::EmbeddedDatabase => {
+                let tid = block.target_id.as_deref().unwrap_or(&block.text);
+                out.push(format!("<!-- meteon:embed_db:{tid} -->"));
+            }
+            BlockKind::CanvasEmbed => {
+                let tid = block.target_id.as_deref().unwrap_or(&block.text);
+                out.push(format!("<!-- meteon:canvas:{tid} -->"));
+            }
+            BlockKind::SyncedBlock => {
+                let tid = block.target_id.as_deref().unwrap_or(&block.id);
+                out.push(format!("<!-- meteon:synced:{tid}|{} -->", block.text));
+            }
+            BlockKind::Button => {
+                let tid = block.target_id.as_deref().unwrap_or("");
+                out.push(format!("<!-- meteon:button:{tid}|{} -->", block.text));
+            }
             BlockKind::DateMention => out.push(format!("@{}", block.text)),
-            _ => out.push(format!("{pad}{}", block.text)),
         }
     }
     out.join("\n\n")

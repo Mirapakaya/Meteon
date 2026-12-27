@@ -50,6 +50,8 @@ pub struct WorkspaceSnapshot {
     pub local_chats: Vec<String>,
     #[serde(default)]
     pub assistant_persona_name: String,
+    #[serde(default)]
+    pub attachments: Vec<crate::assets::AttachmentMeta>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -422,6 +424,9 @@ fn scan_markdown_dir(
             extra_frontmatter: parsed.frontmatter,
             file_path: Some(rel_str),
             comments: Vec::new(),
+            small_text: false,
+            full_width: false,
+            font: None,
         };
         docs.insert(id, parse_markdown_blocks(&parsed.body));
         pages.push(meta);
@@ -478,6 +483,9 @@ mod tests {
             extra_frontmatter: BTreeMap::new(),
             file_path: Some("Project Plan.md".into()),
             comments: Vec::new(),
+            small_text: false,
+            full_width: false,
+            font: None,
         };
         let mut doc = BlockDoc::with_empty_paragraph();
         doc.blocks.push(Block::new(BlockKind::Heading1, "Roadmap"));
@@ -524,6 +532,7 @@ mod tests {
             onboarding_complete: true,
             local_chats: Vec::new(),
             assistant_persona_name: String::new(),
+            attachments: Vec::new(),
         };
         save_workspace(dir.path(), &snap, &docs).unwrap();
         let (loaded, loaded_docs, existed) = load_workspace(dir.path());

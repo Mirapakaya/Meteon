@@ -20,10 +20,12 @@ pub fn primary_button(
     scale: f32,
     on_click: Option<Callback>,
 ) {
-    let bg = if enabled {
-        p.accent
+    let (bg, fg) = if enabled {
+        (p.accent, p.on_accent)
+    } else if p.is_dark {
+        (p.pill, p.text_muted)
     } else {
-        Color::new(p.accent.r, p.accent.g, p.accent.b, 0.35)
+        (Color::new(0.72, 0.83, 0.95, 1.0), p.on_accent)
     };
     let mut s = surface()
         .modifier(Modifier::new().fill_max_width().height(PRIMARY_BTN_H))
@@ -36,7 +38,7 @@ pub fn primary_button(
     let label = label.clone();
     s.child(move || {
         let label = label.clone();
-        txt(label.clone(), FS_BODY, 600, p.on_accent, scale)
+        txt(label.clone(), FS_BODY, 600, fg, scale)
             .family("Inter")
             .single_line(true);
     });

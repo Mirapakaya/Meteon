@@ -130,6 +130,9 @@ mod tests {
             extra_frontmatter: BTreeMap::new(),
             file_path: None,
             comments: Vec::new(),
+            small_text: false,
+            full_width: false,
+            font: None,
         };
         let docs = BTreeMap::from([(
             "1".into(),

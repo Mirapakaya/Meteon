@@ -251,3 +251,49 @@ fn android_font_scale() -> Option<f32> {
         env.get_field(&cfg, "fontScale", "F")?.f()
     })
 }
+
+/// Copy plain text to the Android system clipboard via safe JNI.
+/// Returns `false` on non-Android targets or when the clipboard service is unavailable.
+pub fn copy_to_clipboard(text: &str) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        return with_android_env(|env, context| {
+            let service_name = env.new_string("clipboard")?;
+            let manager = env
+                .call_method(
+                    context,
+                    "getSystemService",
+                    "(Ljava/lang/String;)Ljava/lang/Object;",
+                    &[(&service_name).into()],
+                )?
+                .l()?;
+            if manager.is_null() {
+                return Ok(false);
+            }
+            let clip_cls = env.find_class("android/content/ClipData")?;
+            let label = env.new_string("Meteon")?;
+            let body = env.new_string(text)?;
+            let clip = env
+                .call_static_method(
+                    clip_cls,
+                    "newPlainText",
+                    "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;",
+                    &[(&label).into(), (&body).into()],
+                )?
+                .l()?;
+            env.call_method(
+                &manager,
+                "setPrimaryClip",
+                "(Landroid/content/ClipData;)V",
+                &[(&clip).into()],
+            )?;
+            Ok(true)
+        })
+        .unwrap_or(false);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = text;
+        false
+    }
+}

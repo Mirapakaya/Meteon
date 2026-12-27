@@ -13,10 +13,10 @@ on:
         required: false
         default: false
       release_tag:
-        description: "GitHub Release tag to create or update (e.g. v4.0.0-alpha.2)"
+        description: "GitHub Release tag to create or update (e.g. v4.0.0-alpha.3)"
         type: string
         required: false
-        default: "v4.0.0-alpha.2"
+        default: "v4.0.0-alpha.3"
 
 permissions:
   contents: write
@@ -47,7 +47,7 @@ jobs:
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_apk == true) }}
     runs-on: ubuntu-latest
     env:
-      RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-alpha.2' }}
+      RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-alpha.3' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -263,18 +263,26 @@ jobs:
             # Open New menu -> create Page -> type title -> check toolbar & block menu
             adb shell input tap 975 2240; sleep 1.4
             shot p1-05-new-menu
-            adb shell input tap 790 1965; sleep 2.2
-            # Capture newly opened page editor right away (do NOT press Back!)
-            adb shell input text "Phase1Note"; sleep 1.0
-            shot p1-06-new-page
-            # Tap Insert (+) inside KeyboardToolbar (bottom bar left edge)
+            adb shell input tap 790 1965; sleep 2.4
+            # Phase 2: test auto_focus typing directly into newly mounted title editor!
+            adb shell input text "Phase2Title"; sleep 1.2
+            shot p2-01-new-page-typed
+            # Tap Insert (+) inside KeyboardToolbar (scrollable 34-block sheet)
             adb shell input tap 70 2270; sleep 1.5
-            shot p1-07-block-menu
-            # Dismiss Block menu via scrim above sheet
+            shot p2-02-insert-blocks
+            # Dismiss Insert block via scrim above sheet
             adb shell input tap 540 500; sleep 1.4
-            # Tap Page actions (...) in top-right bar
+            # Tap Format & Color (3rd icon: +, (+), T)
+            adb shell input tap 285 2270; sleep 1.4
+            shot p2-03-format-color
+            adb shell input tap 540 500; sleep 1.4
+            # Tap Block actions (4th icon: ...)
+            adb shell input tap 390 2270; sleep 1.4
+            shot p2-04-block-actions
+            adb shell input tap 540 500; sleep 1.4
+            # Tap Page actions (...) in top-right bar (Font, Small text, Full width, no toast overlap!)
             adb shell input tap 995 210; sleep 1.5
-            shot p1-08-page-actions
+            shot p2-05-page-actions
             adb shell input tap 540 500; sleep 1.4
             # Force-stop and relaunch to confirm persistence on disk
             sleep 1.2
@@ -298,12 +306,16 @@ jobs:
             adb shell input tap 70 2270; sleep 1.4; shot s13-block-menu
             adb shell input tap 540 600; sleep 1.2
             adb shell input tap 70 210; sleep 1.4
-            # Cold-start dark mode check
+            # Cold-start dark mode check (seeded Home + clean Onboarding disabled button check)
             adb shell cmd uimode night yes || true
             adb shell am force-stop org.phireox.meteon; sleep 1.5
             adb shell am start -W -n org.phireox.meteon/com.tessera.TesseraGameActivity || true
             sleep 5.5
             shot s06-home-dark
+            adb shell pm clear org.phireox.meteon || true
+            adb shell am start -W -n org.phireox.meteon/com.tessera.TesseraGameActivity || true
+            sleep 5.5
+            shot s02-create-profile-dark
           else
             echo "WARNING: org.phireox.meteon is NOT focused; skipping taps"
           fi

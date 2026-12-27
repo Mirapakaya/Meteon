@@ -147,6 +147,10 @@ pub struct AppState {
     pub move_search_query: String,
     pub confirm_delete_forever: Option<PageId>,
     pub confirm_empty_trash: bool,
+    pub block_actions_open: bool,
+    pub active_tab_by_block: BTreeMap<String, usize>,
+    pub editor_trigger: Option<commands::EditorTrigger>,
+    pub attachments: Vec<meteon_core::assets::AttachmentMeta>,
 }
 
 #[allow(dead_code)]
@@ -330,6 +334,10 @@ impl AppState {
             move_search_query: String::new(),
             confirm_delete_forever: None,
             confirm_empty_trash: false,
+            block_actions_open: false,
+            active_tab_by_block: BTreeMap::new(),
+            editor_trigger: None,
+            attachments: snap.attachments,
         };
         if state.mindmaps.is_empty() {
             state
@@ -371,6 +379,9 @@ impl AppState {
             extra_frontmatter: BTreeMap::new(),
             file_path: Some("Getting Started.md".into()),
             comments: Vec::new(),
+            small_text: false,
+            full_width: false,
+            font: None,
         };
         let doc = BlockDoc {
             blocks: vec![
@@ -476,6 +487,7 @@ impl AppState {
             &mut self.search_filters_open,
             &mut self.page_actions_open,
             &mut self.block_menu_open,
+            &mut self.block_actions_open,
             &mut self.page_format_open,
             &mut self.icon_picker_open,
             &mut self.cover_picker_open,
@@ -565,6 +577,9 @@ impl AppState {
             extra_frontmatter: BTreeMap::new(),
             file_path: Some(safe_file),
             comments: Vec::new(),
+            small_text: false,
+            full_width: false,
+            font: None,
         };
         self.pages.push(page);
         self.docs.insert(id.clone(), doc.clone());
@@ -694,6 +709,7 @@ impl AppState {
             onboarding_complete: self.onboarding_complete,
             local_chats: self.local_chats.clone(),
             assistant_persona_name: self.assistant_persona_name.clone(),
+            attachments: self.attachments.clone(),
         }
     }
 
@@ -1232,7 +1248,7 @@ impl AppState {
             .collect()
     }
 
-    fn bump_block_rev(&mut self, block_id: &str) {
+    pub fn bump_block_rev(&mut self, block_id: &str) {
         let entry = self
             .block_revisions
             .entry(block_id.to_string())
@@ -1550,12 +1566,59 @@ impl AppState {
             return;
         }
         self.record_page_history(page_id, true);
+        let mut sync_source: Option<String> = None;
+        let mut shortcut_fired = false;
+        let next_trigger;
         if let Some(doc) = self.docs.get_mut(page_id)
             && let Some(pos) = doc.blocks.iter().position(|b| b.id == block_id)
         {
-            doc.blocks[pos].text = val;
+            if doc.blocks[pos].kind == BlockKind::Paragraph
+                && let Some((new_kind, rest, checked)) = commands::apply_block_shortcut(&val)
+            {
+                doc.blocks[pos].kind = new_kind;
+                doc.blocks[pos].text = rest;
+                doc.blocks[pos].checked = checked;
+                shortcut_fired = true;
+            } else {
+                doc.blocks[pos].text = val.clone();
+            }
+            if doc.blocks[pos].kind == BlockKind::SyncedBlock {
+                sync_source = Some(
+                    doc.blocks[pos]
+                        .target_id
+                        .clone()
+                        .unwrap_or_else(|| doc.blocks[pos].id.clone()),
+                );
+            }
+            next_trigger = commands::detect_editor_trigger(&doc.blocks[pos].text);
             self.focused_block_index = Some(pos);
             self.focused_block_id = Some(block_id.to_string());
+        } else {
+            return;
+        }
+        self.editor_trigger = next_trigger;
+        if shortcut_fired {
+            self.bump_block_rev(block_id);
+        }
+        if let Some(src_id) = sync_source {
+            let new_text = self
+                .docs
+                .get(page_id)
+                .and_then(|d| d.blocks.iter().find(|b| b.id == block_id))
+                .map(|b| b.text.clone())
+                .unwrap_or_default();
+            let updated = commands::sync_block_text(&mut self.docs, &src_id, &new_text);
+            let mut touched_pages = std::collections::BTreeSet::new();
+            for (pid, bid) in updated {
+                if pid != page_id || bid != block_id {
+                    self.bump_block_rev(&bid);
+                }
+                touched_pages.insert(pid);
+            }
+            for pid in touched_pages {
+                self.persist_page(&pid);
+            }
+        } else {
             self.persist_page(page_id);
         }
     }
@@ -1814,6 +1877,255 @@ impl AppState {
         self.confirm_assistant_local_log();
     }
 
+    pub fn copy_text_cmd(&mut self, text: &str) {
+        if crate::platform::android::copy_to_clipboard(text) {
+            self.toast = Some("Copied to clipboard".into());
+        } else {
+            self.toast = Some("Clipboard unavailable on this platform".into());
+        }
+    }
+
+    pub fn set_block_color_cmd(&mut self, page_id: &str, block_id: &str, color: Option<String>) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && commands::set_block_color(doc, block_id, color, None)
+        {
+            self.persist_page(page_id);
+        }
+    }
+
+    pub fn cycle_code_language_cmd(&mut self, page_id: &str, block_id: &str) {
+        const LANGS: &[&str] = &["text", "rust", "python", "js", "json", "sh", "sql", "md"];
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        if let Some(doc) = self.docs.get_mut(page_id) {
+            let cur = doc
+                .blocks
+                .iter()
+                .find(|b| b.id == block_id)
+                .and_then(|b| b.language.clone())
+                .unwrap_or_else(|| "text".into());
+            let idx = LANGS.iter().position(|l| *l == cur).unwrap_or(0);
+            let next = LANGS[(idx + 1) % LANGS.len()].to_string();
+            if commands::set_block_language(doc, block_id, Some(next)) {
+                self.persist_page(page_id);
+            }
+        }
+    }
+
+    pub fn toggle_code_wrap_cmd(&mut self, page_id: &str, block_id: &str) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        if let Some(doc) = self.docs.get_mut(page_id) {
+            let next = doc
+                .blocks
+                .iter()
+                .find(|b| b.id == block_id)
+                .map(|b| !b.wrap)
+                .unwrap_or(false);
+            if commands::set_code_wrap(doc, block_id, next) {
+                self.persist_page(page_id);
+            }
+        }
+    }
+
+    pub fn convert_block_kind_cmd(&mut self, page_id: &str, block_id: &str, kind: BlockKind) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && commands::convert_block_kind(doc, block_id, kind)
+        {
+            self.bump_block_rev(block_id);
+            self.persist_page(page_id);
+        }
+    }
+
+    pub fn duplicate_block_cmd(&mut self, page_id: &str, block_id: &str) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && let Some(new_id) = commands::duplicate_block_by_id(doc, block_id)
+        {
+            self.focused_block_id = Some(new_id.clone());
+            self.pending_focus_block_id = Some(new_id);
+            self.persist_page(page_id);
+        }
+    }
+
+    pub fn unsync_block_cmd(&mut self, page_id: &str, block_id: &str) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && commands::unsync_block(doc, block_id)
+        {
+            self.bump_block_rev(block_id);
+            self.persist_page(page_id);
+            self.toast = Some("Unsynced block".into());
+        }
+    }
+
+    pub fn set_block_caption_cmd(&mut self, page_id: &str, block_id: &str, caption: String) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, true);
+        if let Some(doc) = self.docs.get_mut(page_id) {
+            let cap = if caption.is_empty() {
+                None
+            } else {
+                Some(caption.clone())
+            };
+            if commands::set_block_caption_alt(doc, block_id, cap, Some(caption)) {
+                self.persist_page(page_id);
+            }
+        }
+    }
+
+    pub fn set_block_target_cmd(&mut self, page_id: &str, block_id: &str, target: String) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, true);
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id)
+        {
+            blk.target_id = if target.trim().is_empty() {
+                None
+            } else {
+                Some(target.trim().to_string())
+            };
+            self.persist_page(page_id);
+        }
+    }
+
+    pub fn table_op_cmd(&mut self, page_id: &str, block_id: &str, op: &str, idx: usize) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        let ok = if let Some(doc) = self.docs.get_mut(page_id) {
+            match op {
+                "add_row" => commands::table_add_row(doc, block_id),
+                "rem_row" => commands::table_remove_row(doc, block_id, idx),
+                "add_col" => commands::table_add_col(doc, block_id),
+                "rem_col" => commands::table_remove_col(doc, block_id, idx),
+                "header" => commands::table_toggle_header(doc, block_id),
+                "add_tab" => commands::tab_add(doc, block_id),
+                "rem_tab" => commands::tab_remove(doc, block_id, idx),
+                _ => false,
+            }
+        } else {
+            false
+        };
+        if ok {
+            self.bump_block_rev(block_id);
+            self.persist_page(page_id);
+        }
+    }
+
+    pub fn table_set_cell_cmd(
+        &mut self,
+        page_id: &str,
+        block_id: &str,
+        r: usize,
+        c: usize,
+        val: String,
+    ) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, true);
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && commands::table_set_cell(doc, block_id, r, c, val)
+        {
+            self.persist_page(page_id);
+        }
+    }
+
+    pub fn set_page_options_cmd(
+        &mut self,
+        page_id: &str,
+        small_text: Option<bool>,
+        full_width: Option<bool>,
+        font: Option<Option<meteon_core::model::ReadingFont>>,
+    ) {
+        match commands::set_page_options(
+            &mut self.pages,
+            page_id,
+            small_text,
+            full_width,
+            font,
+            now_unix(),
+        ) {
+            Ok(()) => self.persist_meta(),
+            Err(e) => self.toast = Some(e.0),
+        }
+    }
+
+    pub fn apply_trigger_page_link(
+        &mut self,
+        page_id: &str,
+        block_id: &str,
+        target_id: &str,
+        title: &str,
+    ) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id)
+        {
+            blk.kind = BlockKind::PageLink;
+            blk.target_id = Some(target_id.to_string());
+            blk.text = title.to_string();
+        }
+        self.editor_trigger = None;
+        self.bump_block_rev(block_id);
+        self.persist_page(page_id);
+    }
+
+    pub fn apply_trigger_date(&mut self, page_id: &str, block_id: &str, iso: &str) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id)
+        {
+            blk.kind = BlockKind::DateMention;
+            blk.text = iso.to_string();
+        }
+        self.editor_trigger = None;
+        self.bump_block_rev(block_id);
+        self.persist_page(page_id);
+    }
+
     pub fn seed_debug_vault(&mut self) {
         let now = now_unix();
         let today = today_iso();
@@ -1847,6 +2159,9 @@ impl AppState {
             extra_frontmatter: BTreeMap::new(),
             file_path: Some(format!("{id}.md")),
             comments: Vec::new(),
+            small_text: false,
+            full_width: false,
+            font: None,
         };
         let p1 = mk(
             "dbg-welcome",

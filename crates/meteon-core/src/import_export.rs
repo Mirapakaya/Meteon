@@ -126,6 +126,9 @@ mod tests {
             extra_frontmatter: BTreeMap::new(),
             file_path: None,
             comments: vec![],
+            small_text: false,
+            full_width: false,
+            font: None,
         }
     }
 

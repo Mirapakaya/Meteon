@@ -34,6 +34,9 @@ fn mk_page(id: &str, parent: Option<&str>, title: &str, order: i64) -> PageMeta 
         extra_frontmatter: BTreeMap::new(),
         file_path: Some(format!("{title}-{id}.md")),
         comments: Vec::new(),
+        small_text: false,
+        full_width: false,
+        font: None,
     }
 }
 

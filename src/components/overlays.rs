@@ -278,7 +278,11 @@ pub fn toast_bar(
     on_dismiss: Option<Callback>,
 ) {
     column()
-        .modifier(Modifier::new().align(Alignment::BottomCenter))
+        .modifier(
+            Modifier::new()
+                .align(Alignment::BottomCenter)
+                .padding_symmetric(Dp(0.0), Dp(64.0)),
+        )
         .children(move || {
             let message = message.clone();
             let mut bar = surface()

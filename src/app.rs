@@ -106,6 +106,7 @@ pub fn app() {
             || s.search_filters_open
             || s.page_actions_open
             || s.block_menu_open
+            || s.block_actions_open
             || s.page_format_open
             || s.icon_picker_open
             || s.cover_picker_open
@@ -391,7 +392,22 @@ pub fn app() {
                             home_overlays(state, p, scale);
                             assistant_sheet(state, p, scale);
 
-                            if let Some(msg) = toast {
+                            let sheet_open = state.with(|s| {
+                                s.block_menu_open
+                                    || s.block_actions_open
+                                    || s.page_format_open
+                                    || s.page_actions_open
+                                    || s.icon_picker_open
+                                    || s.cover_picker_open
+                                    || s.move_sheet_open
+                                    || s.export_sheet_open
+                                    || s.history_sheet_open
+                                    || s.comments_sheet_open
+                                    || s.assistant_open
+                            });
+                            if !sheet_open
+                                && let Some(msg) = toast
+                            {
                                 toast_bar(msg, p, scale)
                                     .on_dismiss(move || state.with_mut(|s| s.toast = None));
                             }

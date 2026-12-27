@@ -464,6 +464,9 @@ pub fn duplicate_page(
         extra_frontmatter: orig.extra_frontmatter.clone(),
         file_path: Some(file_path),
         comments: Vec::new(),
+        small_text: orig.small_text,
+        full_width: orig.full_width,
+        font: orig.font,
     };
     let mut new_doc = docs
         .get(page_id)
@@ -724,4 +727,431 @@ pub fn add_database_row(
     };
     db.rows.push(row.clone());
     row
+}
+
+// --- Phase 2: shortcuts, triggers, formatting, tables, columns, tabs, synced blocks, backlinks ---
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditorTrigger {
+    /// `/` slash command query (at start of block or after whitespace).
+    Slash(String),
+    /// `@` date or page mention query.
+    Mention(String),
+    /// `[[` page link query.
+    WikiLink(String),
+}
+
+/// Detect Markdown block shortcuts typed at the start of a paragraph block.
+/// Returns `(new_kind, remaining_text, checked)`.
+pub fn apply_block_shortcut(text: &str) -> Option<(BlockKind, String, bool)> {
+    if let Some(rest) = text.strip_prefix("#### ") {
+        return Some((BlockKind::Heading4, rest.to_string(), false));
+    }
+    if let Some(rest) = text.strip_prefix("### ") {
+        return Some((BlockKind::Heading3, rest.to_string(), false));
+    }
+    if let Some(rest) = text.strip_prefix("## ") {
+        return Some((BlockKind::Heading2, rest.to_string(), false));
+    }
+    if let Some(rest) = text.strip_prefix("# ") {
+        return Some((BlockKind::Heading1, rest.to_string(), false));
+    }
+    if let Some(rest) = text
+        .strip_prefix("[x] ")
+        .or_else(|| text.strip_prefix("[X] "))
+    {
+        return Some((BlockKind::Todo, rest.to_string(), true));
+    }
+    if let Some(rest) = text
+        .strip_prefix("[] ")
+        .or_else(|| text.strip_prefix("[ ] "))
+    {
+        return Some((BlockKind::Todo, rest.to_string(), false));
+    }
+    if let Some(rest) = text.strip_prefix("- ").or_else(|| text.strip_prefix("* ")) {
+        return Some((BlockKind::BulletList, rest.to_string(), false));
+    }
+    if let Some(rest) = text.strip_prefix("1. ") {
+        return Some((BlockKind::NumberedList, rest.to_string(), false));
+    }
+    if let Some(rest) = text.strip_prefix("!> ") {
+        return Some((BlockKind::Callout, rest.to_string(), false));
+    }
+    if let Some(rest) = text.strip_prefix("> ").or_else(|| text.strip_prefix("\" ")) {
+        return Some((BlockKind::Quote, rest.to_string(), false));
+    }
+    if text == "---" {
+        return Some((BlockKind::Divider, String::new(), false));
+    }
+    if text == "```" {
+        return Some((BlockKind::Code, String::new(), false));
+    }
+    if let Some(rest) = text.strip_prefix("$$ ") {
+        return Some((BlockKind::Equation, rest.to_string(), false));
+    }
+    None
+}
+
+/// Detect active `/`, `@`, or `[[` inline picker trigger at the end of `text`.
+pub fn detect_editor_trigger(text: &str) -> Option<EditorTrigger> {
+    if let Some(idx) = text.rfind("[[") {
+        let q = &text[idx + 2..];
+        if !q.contains("]]") && q.len() <= 40 {
+            return Some(EditorTrigger::WikiLink(q.to_string()));
+        }
+    }
+    if text.starts_with('/') && !text.contains(' ') && text.len() <= 24 {
+        return Some(EditorTrigger::Slash(text[1..].to_string()));
+    }
+    if let Some(idx) = text.rfind('@') {
+        let before_ok = idx == 0 || text.as_bytes()[idx - 1].is_ascii_whitespace();
+        let q = &text[idx + 1..];
+        if before_ok && !q.contains(' ') && q.len() <= 32 {
+            return Some(EditorTrigger::Mention(q.to_string()));
+        }
+    }
+    None
+}
+
+pub fn set_block_color(
+    doc: &mut BlockDoc,
+    block_id: &str,
+    color: Option<String>,
+    bg_color: Option<String>,
+) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    blk.style.color = color;
+    blk.style.bg_color = bg_color;
+    true
+}
+
+pub fn set_block_language(doc: &mut BlockDoc, block_id: &str, language: Option<String>) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    blk.language = language;
+    true
+}
+
+pub fn set_code_wrap(doc: &mut BlockDoc, block_id: &str, wrap: bool) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    blk.wrap = wrap;
+    true
+}
+
+pub fn set_block_caption_alt(
+    doc: &mut BlockDoc,
+    block_id: &str,
+    caption: Option<String>,
+    alt_text: Option<String>,
+) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    blk.caption = caption;
+    blk.alt_text = alt_text;
+    true
+}
+
+pub fn convert_block_kind(doc: &mut BlockDoc, block_id: &str, new_kind: BlockKind) -> bool {
+    let Some(idx) = doc.blocks.iter().position(|b| b.id == block_id) else {
+        return false;
+    };
+    doc.turn_into(idx, new_kind)
+}
+
+pub fn duplicate_block_by_id(doc: &mut BlockDoc, block_id: &str) -> Option<String> {
+    let idx = doc.blocks.iter().position(|b| b.id == block_id)?;
+    let new_idx = doc.duplicate(idx)?;
+    doc.blocks.get(new_idx).map(|b| b.id.clone())
+}
+
+// --- Table, Columns & Tabs helpers ---
+
+pub fn table_add_row(doc: &mut BlockDoc, block_id: &str) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    let cols = blk.table_rows.first().map(|r| r.len()).unwrap_or(2).max(1);
+    blk.table_rows.push(vec![String::new(); cols]);
+    true
+}
+
+pub fn table_remove_row(doc: &mut BlockDoc, block_id: &str, row_idx: usize) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    if blk.table_rows.len() <= 1 || row_idx >= blk.table_rows.len() {
+        return false;
+    }
+    blk.table_rows.remove(row_idx);
+    true
+}
+
+pub fn table_add_col(doc: &mut BlockDoc, block_id: &str) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    if blk.table_rows.is_empty() {
+        blk.table_rows.push(vec!["Column 1".into()]);
+        return true;
+    }
+    let next_num = blk.table_rows[0].len() + 1;
+    for (r_i, row) in blk.table_rows.iter_mut().enumerate() {
+        if r_i == 0 && blk.kind == BlockKind::Table {
+            row.push(format!("Column {next_num}"));
+        } else {
+            row.push(String::new());
+        }
+    }
+    true
+}
+
+pub fn table_remove_col(doc: &mut BlockDoc, block_id: &str, col_idx: usize) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    let cols = blk.table_rows.first().map(|r| r.len()).unwrap_or(0);
+    if cols <= 1 || col_idx >= cols {
+        return false;
+    }
+    for row in &mut blk.table_rows {
+        if col_idx < row.len() {
+            row.remove(col_idx);
+        }
+    }
+    true
+}
+
+pub fn table_set_cell(
+    doc: &mut BlockDoc,
+    block_id: &str,
+    row_idx: usize,
+    col_idx: usize,
+    value: String,
+) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    let Some(row) = blk.table_rows.get_mut(row_idx) else {
+        return false;
+    };
+    let Some(cell) = row.get_mut(col_idx) else {
+        return false;
+    };
+    *cell = value;
+    true
+}
+
+pub fn table_move_row(doc: &mut BlockDoc, block_id: &str, from: usize, to: usize) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    if from >= blk.table_rows.len() || to >= blk.table_rows.len() || from == to {
+        return false;
+    }
+    let row = blk.table_rows.remove(from);
+    blk.table_rows.insert(to, row);
+    true
+}
+
+pub fn table_toggle_header(doc: &mut BlockDoc, block_id: &str) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    blk.header_row = !blk.header_row;
+    true
+}
+
+pub fn tab_add(doc: &mut BlockDoc, block_id: &str) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    let n = blk.table_rows.len() + 1;
+    blk.table_rows.push(vec![format!("Tab {n}"), String::new()]);
+    true
+}
+
+pub fn tab_remove(doc: &mut BlockDoc, block_id: &str, idx: usize) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    if blk.table_rows.len() <= 1 || idx >= blk.table_rows.len() {
+        return false;
+    }
+    blk.table_rows.remove(idx);
+    true
+}
+
+// --- Synced blocks ---
+
+/// Propagate text from any synced block edit to its source and all synced copies.
+/// Returns all `(page_id, block_id)` pairs that were updated.
+pub fn sync_block_text(
+    docs: &mut BTreeMap<PageId, BlockDoc>,
+    source_id: &str,
+    new_text: &str,
+) -> Vec<(PageId, String)> {
+    let mut updated = Vec::new();
+    for (pid, doc) in docs.iter_mut() {
+        for blk in &mut doc.blocks {
+            if blk.kind == BlockKind::SyncedBlock
+                && (blk.id == source_id || blk.target_id.as_deref() == Some(source_id))
+            {
+                blk.text = new_text.to_string();
+                updated.push((pid.clone(), blk.id.clone()));
+            }
+        }
+    }
+    updated
+}
+
+pub fn synced_source_exists(docs: &BTreeMap<PageId, BlockDoc>, source_id: &str) -> bool {
+    docs.values()
+        .any(|d| d.blocks.iter().any(|b| b.id == source_id))
+}
+
+pub fn unsync_block(doc: &mut BlockDoc, block_id: &str) -> bool {
+    let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id) else {
+        return false;
+    };
+    blk.kind = BlockKind::Paragraph;
+    blk.target_id = None;
+    true
+}
+
+// --- Breadcrumbs, TOC, Backlinks, Page Links, Page Options ---
+
+/// Full ancestor chain from root down to `page_id`'s direct parent (cycle-safe).
+pub fn page_ancestors(pages: &[PageMeta], page_id: &str) -> Vec<(PageId, String)> {
+    let mut chain = Vec::new();
+    let mut seen = BTreeSet::new();
+    seen.insert(page_id.to_string());
+    let mut cur = pages
+        .iter()
+        .find(|p| p.id == page_id)
+        .and_then(|p| p.parent_id.clone());
+    while let Some(pid) = cur {
+        if !seen.insert(pid.clone()) {
+            break;
+        }
+        if let Some(meta) = pages.iter().find(|p| p.id == pid) {
+            chain.push((meta.id.clone(), meta.display_title().to_string()));
+            cur = meta.parent_id.clone();
+        } else {
+            break;
+        }
+    }
+    chain.reverse();
+    chain
+}
+
+/// Live heading list `(block_id, level 1..=4, title)` for `BlockKind::Contents`.
+pub fn page_toc(doc: &BlockDoc) -> Vec<(String, u8, String)> {
+    doc.blocks
+        .iter()
+        .filter_map(|b| {
+            let lvl = match b.kind {
+                BlockKind::Heading1 => 1,
+                BlockKind::Heading2 | BlockKind::ToggleHeading => 2,
+                BlockKind::Heading3 => 3,
+                BlockKind::Heading4 => 4,
+                _ => return None,
+            };
+            let title = if b.text.trim().is_empty() {
+                "Untitled heading".to_string()
+            } else {
+                b.text.trim().to_string()
+            };
+            Some((b.id.clone(), lvl, title))
+        })
+        .collect()
+}
+
+/// Resolve a `PageLink` or `EmbeddedPage` block to a live page, or `None` if deleted/trashed.
+pub fn resolve_page_link<'a>(pages: &'a [PageMeta], blk: &Block) -> Option<&'a PageMeta> {
+    if let Some(tid) = blk.target_id.as_deref()
+        && !tid.is_empty()
+    {
+        return pages.iter().find(|p| p.id == tid && p.trashed_at.is_none());
+    }
+    let needle = blk.text.trim().to_lowercase();
+    if needle.is_empty() {
+        return None;
+    }
+    pages
+        .iter()
+        .find(|p| p.trashed_at.is_none() && p.title.trim().to_lowercase() == needle)
+}
+
+/// Live backlinks pointing to `target_page_id` (by `target_id` or `[[Title]]`).
+pub fn backlinks_for_page(
+    pages: &[PageMeta],
+    docs: &BTreeMap<PageId, BlockDoc>,
+    target_page_id: &str,
+) -> Vec<(PageId, String)> {
+    let target_title = pages
+        .iter()
+        .find(|p| p.id == target_page_id)
+        .map(|p| p.title.trim().to_lowercase())
+        .unwrap_or_default();
+    let wiki_needle = if target_title.is_empty() {
+        String::new()
+    } else {
+        format!("[[{target_title}]]")
+    };
+    let mut found = Vec::new();
+    for page in pages {
+        if page.id == target_page_id || page.trashed_at.is_some() {
+            continue;
+        }
+        if let Some(doc) = docs.get(&page.id) {
+            let links_here = doc.blocks.iter().any(|b| {
+                if matches!(b.kind, BlockKind::PageLink | BlockKind::EmbeddedPage)
+                    && b.target_id.as_deref() == Some(target_page_id)
+                {
+                    return true;
+                }
+                if !wiki_needle.is_empty() && b.text.to_lowercase().contains(&wiki_needle) {
+                    return true;
+                }
+                b.kind == BlockKind::PageLink
+                    && !target_title.is_empty()
+                    && b.text.trim().to_lowercase() == target_title
+            });
+            if links_here {
+                found.push((page.id.clone(), page.display_title().to_string()));
+            }
+        }
+    }
+    found
+}
+
+pub fn set_page_options(
+    pages: &mut [PageMeta],
+    page_id: &str,
+    small_text: Option<bool>,
+    full_width: Option<bool>,
+    font: Option<Option<crate::model::ReadingFont>>,
+    now: i64,
+) -> Result<(), CommandError> {
+    ensure_page_editable(pages, page_id)?;
+    let Some(p) = pages.iter_mut().find(|pg| pg.id == page_id) else {
+        return Err(CommandError("Page not found".into()));
+    };
+    if let Some(st) = small_text {
+        p.small_text = st;
+    }
+    if let Some(fw) = full_width {
+        p.full_width = fw;
+    }
+    if let Some(f) = font {
+        p.font = f;
+    }
+    p.updated_at = now;
+    Ok(())
 }

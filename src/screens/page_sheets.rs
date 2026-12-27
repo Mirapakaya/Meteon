@@ -38,8 +38,16 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                 let p_r = pid.clone();
                 let p_wc = pid.clone();
 
+                let p_grp1_font = p_grp1.clone();
                 grouped_list(p).children(move || {
-                    let font = app.with(|s| s.prefs.font);
+                    let p_font = p_grp1_font.clone();
+                    let font = app.with(|s| {
+                        s.pages
+                            .iter()
+                            .find(|x| x.id == p_font)
+                            .and_then(|m| m.font)
+                            .unwrap_or(s.prefs.font)
+                    });
                     row()
                         .modifier(
                             Modifier::new()
@@ -65,11 +73,18 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                                     })
                                     .shape(Shape::rounded_rectangle(RADIUS_8))
                                     .content_alignment(Alignment::Center)
-                                    .on_click(move || {
-                                        app.with_mut(|s| {
-                                            s.prefs.font = rf;
-                                            s.persist_prefs();
-                                        })
+                                    .on_click({
+                                        let p_f = p_font.clone();
+                                        move || {
+                                            app.with_mut(|s| {
+                                                s.set_page_options_cmd(
+                                                    &p_f,
+                                                    None,
+                                                    None,
+                                                    Some(Some(rf)),
+                                                );
+                                            })
+                                        }
                                     })
                                     .child(move || {
                                         column()
@@ -162,7 +177,62 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                             .find(|x| x.id == p_grp2)
                             .is_some_and(|m| m.locked)
                     });
+                    let (small_text, full_width) = app.with(|s| {
+                        s.pages
+                            .iter()
+                            .find(|x| x.id == p_grp2)
+                            .map(|m| (m.small_text, m.full_width))
+                            .unwrap_or((false, false))
+                    });
+                    let p_st = p_grp2.clone();
+                    let p_fw = p_grp2.clone();
                     let p_lk = p_grp2.clone();
+                    row()
+                        .modifier(
+                            Modifier::new()
+                                .fill_max_width()
+                                .height(TOUCH_MIN)
+                                .padding_symmetric(EDGE, Dp(0.0)),
+                        )
+                        .cross_axis_alignment(CrossAxisAlignment::Center)
+                        .children(move || {
+                            let p_st = p_st.clone();
+                            icon_vec(icons::TYPE_ICON, ICON_SIZE, p.text_muted);
+                            spacer().modifier(Modifier::new().width(ROW_ICON_GAP));
+                            txt("Small text".into(), FS_BODY, 400, p.text, scale)
+                                .family("Inter")
+                                .single_line(true);
+                            spacer().modifier(Modifier::new().weight(1.0));
+                            toggle_switch(small_text, p).on_toggle(move |val: bool| {
+                                app.with_mut(|s| {
+                                    s.set_page_options_cmd(&p_st, Some(val), None, None);
+                                })
+                            });
+                        });
+                    hline_inset(p.divider, EDGE);
+                    row()
+                        .modifier(
+                            Modifier::new()
+                                .fill_max_width()
+                                .height(TOUCH_MIN)
+                                .padding_symmetric(EDGE, Dp(0.0)),
+                        )
+                        .cross_axis_alignment(CrossAxisAlignment::Center)
+                        .children(move || {
+                            let p_fw = p_fw.clone();
+                            icon_vec(icons::MAXIMIZE_2, ICON_SIZE, p.text_muted);
+                            spacer().modifier(Modifier::new().width(ROW_ICON_GAP));
+                            txt("Full width".into(), FS_BODY, 400, p.text, scale)
+                                .family("Inter")
+                                .single_line(true);
+                            spacer().modifier(Modifier::new().weight(1.0));
+                            toggle_switch(full_width, p).on_toggle(move |val: bool| {
+                                app.with_mut(|s| {
+                                    s.set_page_options_cmd(&p_fw, None, Some(val), None);
+                                })
+                            });
+                        });
+                    hline_inset(p.divider, EDGE);
                     list_row("Add icon".into(), false, false, true, p, scale)
                         .leading_svg(icons::SMILE)
                         .on_click(move || {

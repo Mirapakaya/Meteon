@@ -1,3 +1,4 @@
+pub mod assets;
 pub mod assistant;
 pub mod canvas;
 pub mod clock;

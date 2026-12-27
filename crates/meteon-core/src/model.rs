@@ -225,6 +225,12 @@ pub struct PageMeta {
     pub extra_frontmatter: BTreeMap<String, serde_yaml_ng::Value>,
     pub file_path: Option<String>,
     pub comments: Vec<LocalComment>,
+    #[serde(default)]
+    pub small_text: bool,
+    #[serde(default)]
+    pub full_width: bool,
+    #[serde(default)]
+    pub font: Option<ReadingFont>,
 }
 
 impl PageMeta {

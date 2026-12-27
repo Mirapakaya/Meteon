@@ -8,17 +8,23 @@ pub enum BlockKind {
     Heading1,
     Heading2,
     Heading3,
+    Heading4,
     BulletList,
     NumberedList,
     Todo,
     Toggle,
+    ToggleHeading,
     Quote,
     Callout,
     Divider,
     Code,
     Equation,
+    Diagram,
+    Contents,
+    Breadcrumb,
     Table,
     Columns,
+    Tabs,
     Image,
     Pdf,
     Video,
@@ -41,17 +47,23 @@ impl BlockKind {
             BlockKind::Heading1 => "Heading 1",
             BlockKind::Heading2 => "Heading 2",
             BlockKind::Heading3 => "Heading 3",
+            BlockKind::Heading4 => "Heading 4",
             BlockKind::BulletList => "Bulleted list",
             BlockKind::NumberedList => "Numbered list",
             BlockKind::Todo => "To-do list",
             BlockKind::Toggle => "Toggle list",
+            BlockKind::ToggleHeading => "Toggle heading",
             BlockKind::Quote => "Quote",
             BlockKind::Callout => "Callout",
             BlockKind::Divider => "Divider",
             BlockKind::Code => "Code block",
             BlockKind::Equation => "Equation",
+            BlockKind::Diagram => "Diagram",
+            BlockKind::Contents => "Table of contents",
+            BlockKind::Breadcrumb => "Breadcrumb",
             BlockKind::Table => "Table",
             BlockKind::Columns => "Columns",
+            BlockKind::Tabs => "Tabs",
             BlockKind::Image => "Image",
             BlockKind::Pdf => "PDF attachment",
             BlockKind::Video => "Video",
@@ -74,16 +86,23 @@ impl BlockKind {
             | BlockKind::Heading1
             | BlockKind::Heading2
             | BlockKind::Heading3
+            | BlockKind::Heading4
             | BlockKind::BulletList
             | BlockKind::NumberedList
             | BlockKind::Todo
             | BlockKind::Toggle
+            | BlockKind::ToggleHeading
             | BlockKind::Quote
             | BlockKind::Callout
             | BlockKind::Divider => "Basic blocks",
-            BlockKind::Code | BlockKind::Equation | BlockKind::Table | BlockKind::Columns => {
-                "Structure & code"
-            }
+            BlockKind::Code
+            | BlockKind::Equation
+            | BlockKind::Diagram
+            | BlockKind::Contents
+            | BlockKind::Breadcrumb
+            | BlockKind::Table
+            | BlockKind::Columns
+            | BlockKind::Tabs => "Structure & code",
             BlockKind::Image
             | BlockKind::Pdf
             | BlockKind::Video
@@ -107,6 +126,10 @@ pub struct InlineStyle {
     pub link: Option<String>,
 }
 
+fn default_header_row() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Block {
     pub id: String,
@@ -119,6 +142,14 @@ pub struct Block {
     pub target_id: Option<String>,
     pub style: InlineStyle,
     pub table_rows: Vec<Vec<String>>,
+    #[serde(default)]
+    pub wrap: bool,
+    #[serde(default = "default_header_row")]
+    pub header_row: bool,
+    #[serde(default)]
+    pub caption: Option<String>,
+    #[serde(default)]
+    pub alt_text: Option<String>,
 }
 
 impl Block {
@@ -133,14 +164,22 @@ impl Block {
             language: None,
             target_id: None,
             style: InlineStyle::default(),
-            table_rows: if kind == BlockKind::Table {
-                vec![
+            table_rows: match kind {
+                BlockKind::Table => vec![
                     vec!["Column 1".into(), "Column 2".into()],
                     vec![String::new(), String::new()],
-                ]
-            } else {
-                Vec::new()
+                ],
+                BlockKind::Columns => vec![vec![String::new(), String::new()]],
+                BlockKind::Tabs => vec![
+                    vec!["Tab 1".into(), String::new()],
+                    vec!["Tab 2".into(), String::new()],
+                ],
+                _ => Vec::new(),
             },
+            wrap: false,
+            header_row: true,
+            caption: None,
+            alt_text: None,
         }
     }
 }
@@ -200,11 +239,25 @@ impl BlockDoc {
             if kind == BlockKind::Divider {
                 block.text.clear();
             }
-            if kind == BlockKind::Table && block.table_rows.is_empty() {
-                block.table_rows = vec![
-                    vec!["Column 1".into(), "Column 2".into()],
-                    vec![String::new(), String::new()],
-                ];
+            if block.table_rows.is_empty() {
+                match kind {
+                    BlockKind::Table => {
+                        block.table_rows = vec![
+                            vec!["Column 1".into(), "Column 2".into()],
+                            vec![String::new(), String::new()],
+                        ];
+                    }
+                    BlockKind::Columns => {
+                        block.table_rows = vec![vec![block.text.clone(), String::new()]];
+                    }
+                    BlockKind::Tabs => {
+                        block.table_rows = vec![
+                            vec!["Tab 1".into(), block.text.clone()],
+                            vec!["Tab 2".into(), String::new()],
+                        ];
+                    }
+                    _ => {}
+                }
             }
             true
         } else {

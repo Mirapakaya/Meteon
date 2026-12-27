@@ -63,10 +63,11 @@ pub fn keyboard_toolbar(
     on_action: Option<CallbackWith<usize, ()>>,
     on_hide: Option<Callback>,
 ) {
-    let items: [(&'static [u8], &'static str, usize); 14] = [
+    let items: [(&'static [u8], &'static str, usize); 15] = [
         (icons::PLUS, "Insert", 1),
         (icons::PLUS_CIRCLE, "Split block", 12),
         (icons::TYPE_ICON, "Format", 2),
+        (icons::MORE_HORIZONTAL, "Block actions", 15),
         (icons::ARROW_LEFT, "Merge / Backspace", 13),
         (icons::TRASH_2, "Delete block", 14),
         (icons::INDENT_DECREASE, "Outdent", 3),
@@ -123,6 +124,7 @@ pub fn keyboard_toolbar(
                                 icon_vec(disp_svg, Dp(18.0), p.text);
                             });
                         });
+                    spacer().modifier(Modifier::new().width(SPACE_8));
                     surface()
                         .modifier(Modifier::new().width(Dp(1.0)).height(Dp(24.0)))
                         .style(SurfaceStyle::Filled { color: p.divider });
