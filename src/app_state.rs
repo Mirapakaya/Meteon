@@ -3539,13 +3539,16 @@ impl AppState {
         if self.canvas_doc.nodes.is_empty() {
             let a = self
                 .canvas_doc
-                .add_node("text", "Local Markdown", 16.0, 20.0);
+                .add_node("text", "Local Markdown", 14.0, 14.0);
             let b = self
                 .canvas_doc
-                .add_node("sticky", "Offline Search", 180.0, 128.0);
+                .add_node("sticky", "Offline Search", 166.0, 122.0);
             let c = self
                 .canvas_doc
-                .add_node("text", "Encrypted Vault", 16.0, 210.0);
+                .add_node("text", "Encrypted Vault", 14.0, 218.0);
+            self.canvas_doc.resize_node(&a, 156.0, 80.0);
+            self.canvas_doc.resize_node(&b, 150.0, 80.0);
+            self.canvas_doc.resize_node(&c, 156.0, 80.0);
             self.canvas_doc.set_node_color(&a, Some("#2783DE".into()));
             self.canvas_doc.set_node_color(&b, Some("#D9730D".into()));
             self.canvas_doc.set_node_color(&c, Some("#448361".into()));

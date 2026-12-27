@@ -211,10 +211,18 @@ fn canvas_card_widget(
                     .modifier(Modifier::new().fill_max_size())
                     .children(move || {
                         let label = label.clone();
-                        surface()
-                            .modifier(Modifier::new().fill_max_width().height(Dp(4.0)))
-                            .style(SurfaceStyle::Filled { color: strip })
-                            .shape(Shape::rounded_rectangle(Dp(2.0)));
+                        row()
+                            .modifier(
+                                Modifier::new()
+                                    .fill_max_width()
+                                    .padding_symmetric(Dp(6.0), Dp(0.0)),
+                            )
+                            .children(move || {
+                                surface()
+                                    .modifier(Modifier::new().fill_max_width().height(Dp(3.0)))
+                                    .style(SurfaceStyle::Filled { color: strip })
+                                    .shape(Shape::rounded_rectangle(Dp(1.5)));
+                            });
                         column()
                             .modifier(Modifier::new().fill_max_width().padding_all(SPACE_8))
                             .children(move || {
@@ -1183,13 +1191,14 @@ pub fn graph_screen(app: State<AppState>, p: Palette, scale: f32) {
                                             .collect();
                                         let id_tap = id.clone();
                                         place_at(
-                                            (cx - 44.0).max(4.0) as f64,
-                                            (cy - 16.0).max(4.0) as f64,
+                                            (cx - 56.0).max(6.0) as f64,
+                                            (cy - 16.0).max(6.0) as f64,
                                         )
                                         .child(move || {
                                                 let id_tap = id_tap.clone();
                                                 let lbl = lbl.clone();
                                                 surface()
+                                                    .modifier(Modifier::new().size(Dp(112.0), Dp(32.0)))
                                                     .style(SurfaceStyle::FilledOutlined {
                                                         fill_color: if is_center {
                                                             p.accent
@@ -1205,7 +1214,7 @@ pub fn graph_screen(app: State<AppState>, p: Palette, scale: f32) {
                                                         },
                                                         border_width: Dp(1.0),
                                                     })
-                                                    .shape(Shape::rounded_rectangle(Dp(999.0)))
+                                                    .shape(Shape::rounded_rectangle(Dp(16.0)))
                                                     .on_click(move || {
                                                         app.with_mut(|s| {
                                                             s.graph_center_page_id =
@@ -1216,11 +1225,15 @@ pub fn graph_screen(app: State<AppState>, p: Palette, scale: f32) {
                                                         let lbl = lbl.clone();
                                                         row()
                                                             .modifier(
-                                                                Modifier::new().padding_symmetric(
-                                                                    SPACE_8,
-                                                                    Dp(4.0),
-                                                                ),
+                                                                Modifier::new()
+                                                                    .fill_max_size()
+                                                                    .padding_symmetric(
+                                                                        SPACE_8,
+                                                                        Dp(0.0),
+                                                                    ),
                                                             )
+                                                            .main_axis_alignment(MainAxisAlignment::Center)
+                                                            .cross_axis_alignment(CrossAxisAlignment::Center)
                                                             .children(move || {
                                                                 txt(
                                                                     lbl.clone(),

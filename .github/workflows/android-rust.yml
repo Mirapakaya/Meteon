@@ -338,7 +338,7 @@ jobs:
             adb shell input tap 88 215; sleep 1.2
             adb shell input swipe 540 1900 540 400 1200; sleep 0.8
             adb shell input swipe 540 1900 540 400 1200; sleep 0.8
-            adb shell input tap 350 1480; sleep 1.6; shot p6-04-flashcards
+            adb shell input tap 350 1420; sleep 1.6; shot p6-04-flashcards
             adb shell input tap 430 345; sleep 1.2; shot p6-07-flashcards-review
             adb shell input tap 88 215; sleep 1.2
             # Capture Search (privacy-safe index & snippets)
