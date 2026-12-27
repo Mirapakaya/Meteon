@@ -177,6 +177,23 @@ pub struct AppState {
     pub selected_task_id: Option<String>,
     pub task_confirm_delete: Option<String>,
     pub task_subtask_draft: String,
+    pub selected_canvas_node_id: Option<String>,
+    pub canvas_connect_from: Option<String>,
+    pub selected_mindmap_node_id: Option<String>,
+    pub graph_local_mode: bool,
+    pub graph_center_page_id: Option<String>,
+    pub flashcard_review_open: bool,
+    pub flashcard_new_deck: String,
+    pub tag_query: String,
+    pub selected_tag: Option<String>,
+    pub tag_rename_draft: String,
+    pub active_pdf_path: Option<String>,
+    pub pdf_new_name: String,
+    pub pdf_search_query: String,
+    pub pdf_hl_quote: String,
+    pub pdf_hl_note: String,
+    pub pdf_sticky_draft: String,
+    pub pdf_page_text_draft: String,
     pub chats_sheet_open: bool,
     pub local_chats: Vec<String>,
     pub assistant_persona_name: String,
@@ -409,6 +426,23 @@ impl AppState {
             selected_task_id: None,
             task_confirm_delete: None,
             task_subtask_draft: String::new(),
+            selected_canvas_node_id: None,
+            canvas_connect_from: None,
+            selected_mindmap_node_id: None,
+            graph_local_mode: false,
+            graph_center_page_id: None,
+            flashcard_review_open: false,
+            flashcard_new_deck: String::new(),
+            tag_query: String::new(),
+            selected_tag: None,
+            tag_rename_draft: String::new(),
+            active_pdf_path: None,
+            pdf_new_name: String::new(),
+            pdf_search_query: String::new(),
+            pdf_hl_quote: String::new(),
+            pdf_hl_note: String::new(),
+            pdf_sticky_draft: String::new(),
+            pdf_page_text_draft: String::new(),
             chats_sheet_open: false,
             local_chats,
             assistant_persona_name,
@@ -569,6 +603,17 @@ impl AppState {
         {
             p.last_opened_at = Some(now_unix());
         }
+        if let Route::PdfNotes(ref rel) = self.route
+            && !rel.is_empty()
+        {
+            self.active_pdf_path = Some(rel.clone());
+        }
+        if let Route::TagView(ref tag) = self.route
+            && !tag.is_empty()
+        {
+            self.selected_tag = Some(tag.clone());
+            self.tag_rename_draft = tag.clone();
+        }
         if matches!(self.route, Route::Inbox) {
             self.sync_inbox_from_tasks();
         }
@@ -641,12 +686,25 @@ impl AppState {
         if self.selected_db_row.is_some() {
             self.selected_db_row = None;
             self.selected_task_id = None;
+            self.selected_canvas_node_id = None;
+            self.selected_mindmap_node_id = None;
+            self.canvas_connect_from = None;
+            self.active_pdf_path = None;
+            self.selected_tag = None;
             self.task_confirm_delete = None;
             return true;
         }
         if self.selected_task_id.is_some() {
             self.selected_task_id = None;
             self.task_confirm_delete = None;
+            return true;
+        }
+        if self.selected_canvas_node_id.is_some() {
+            self.selected_canvas_node_id = None;
+            return true;
+        }
+        if self.selected_mindmap_node_id.is_some() {
+            self.selected_mindmap_node_id = None;
             return true;
         }
         if let Route::Settings(tab) = self.route
@@ -1476,6 +1534,170 @@ impl AppState {
             self.review_revealed = false;
             self.persist_workspace();
             self.toast = Some("Scheduled next review".into());
+        }
+    }
+
+    pub fn canvas_add_node(&mut self, kind: &str, text: &str) {
+        let count = self.canvas_doc.nodes.len() as f32;
+        let x = 16.0 + (count % 2.0) * 188.0;
+        let y = 16.0 + (count / 2.0).floor() * 116.0;
+        let id = self.canvas_doc.add_node(kind, text, x, y);
+        self.selected_canvas_node_id = Some(id);
+        self.persist_meta();
+    }
+
+    pub fn canvas_connect(&mut self, from: &str, to: &str) {
+        self.canvas_doc.connect(from, to, None);
+        self.persist_meta();
+        self.toast = Some("Cards linked".into());
+    }
+
+    pub fn mindmap_add_child_from_draft(&mut self) {
+        let txt = self.mindmap_new_text.trim().to_string();
+        if txt.is_empty() {
+            return;
+        }
+        let parent = self
+            .selected_mindmap_node_id
+            .clone()
+            .unwrap_or_else(|| "root".into());
+        if let Some(mm) = self.mindmaps.first_mut() {
+            let color = match mm.nodes.len() % 4 {
+                0 => "#2783DE",
+                1 => "#448361",
+                2 => "#D9730D",
+                _ => "#E56458",
+            };
+            mm.add_child(&parent, Uuid::new_v4().to_string(), txt, color.into());
+        }
+        self.mindmap_new_text.clear();
+        self.persist_meta();
+    }
+
+    pub fn mindmap_toggle_collapse(&mut self, id: &str) {
+        if let Some(mm) = self.mindmaps.first_mut() {
+            mm.toggle_collapsed(id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn mindmap_export_to_canvas(&mut self) {
+        if let Some(mm) = self.mindmaps.first() {
+            self.canvas_doc = mm.to_canvas_doc();
+            self.persist_meta();
+            self.toast = Some("Exported mind map to Canvas".into());
+            self.navigate(Route::Canvas("default".into()));
+        }
+    }
+
+    pub fn rename_tag_cmd(&mut self, old_tag: &str, new_tag: &str) {
+        let clean = new_tag.trim().trim_start_matches('#').to_string();
+        if clean.is_empty() {
+            return;
+        }
+        let changed = meteon_core::import_export::rename_tag(&mut self.pages, old_tag, &clean);
+        if changed > 0 {
+            self.selected_tag = Some(clean.clone());
+            self.tag_rename_draft = clean;
+            self.persist_meta();
+            self.toast = Some(format!("Updated {changed} pages"));
+        }
+    }
+
+    pub fn delete_tag_cmd(&mut self, tag: &str) {
+        let changed = meteon_core::import_export::delete_tag(&mut self.pages, tag);
+        if changed > 0 {
+            self.selected_tag = None;
+            self.tag_rename_draft.clear();
+            self.persist_meta();
+            self.toast = Some(format!("Removed from {changed} pages"));
+        }
+    }
+
+    pub fn pdf_create_or_open_from_draft(&mut self) {
+        let name = self.pdf_new_name.trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        let mut doc = meteon_core::pdf_notes::PdfAnnotationDoc::load(&self.vault_dir, &name);
+        if doc.page_count == 0 {
+            doc.page_count = 1;
+        }
+        if let Err(e) = doc.save(&self.vault_dir) {
+            self.toast = Some(format!("Could not save PDF note: {e}"));
+            return;
+        }
+        self.active_pdf_path = Some(name);
+        self.pdf_new_name.clear();
+        self.toast = Some("PDF note saved".into());
+    }
+
+    pub fn pdf_add_highlight(&mut self, rel: &str) {
+        let q = self.pdf_hl_quote.trim().to_string();
+        if q.is_empty() {
+            return;
+        }
+        let mut doc = meteon_core::pdf_notes::PdfAnnotationDoc::load(&self.vault_dir, rel);
+        doc.highlights.push(meteon_core::pdf_notes::PdfHighlight {
+            id: Uuid::new_v4().to_string(),
+            page_index: 0,
+            quote: q,
+            note: self.pdf_hl_note.trim().to_string(),
+            color: "#FDE68A".into(),
+            rect: [0.1, 0.1, 0.6, 0.05],
+            created_at: now_unix(),
+        });
+        if doc.save(&self.vault_dir).is_ok() {
+            self.pdf_hl_quote.clear();
+            self.pdf_hl_note.clear();
+            self.toast = Some("Highlight saved".into());
+        }
+    }
+
+    pub fn pdf_delete_highlight(&mut self, rel: &str, id: &str) {
+        let mut doc = meteon_core::pdf_notes::PdfAnnotationDoc::load(&self.vault_dir, rel);
+        doc.highlights.retain(|h| h.id != id);
+        let _ = doc.save(&self.vault_dir);
+    }
+
+    pub fn pdf_add_sticky(&mut self, rel: &str) {
+        let txt = self.pdf_sticky_draft.trim().to_string();
+        if txt.is_empty() {
+            return;
+        }
+        let mut doc = meteon_core::pdf_notes::PdfAnnotationDoc::load(&self.vault_dir, rel);
+        doc.sticky_notes
+            .push(meteon_core::pdf_notes::PdfStickyNote {
+                id: Uuid::new_v4().to_string(),
+                page_index: 0,
+                x: 0.2,
+                y: 0.25,
+                text: txt,
+                color: "#BFDBFE".into(),
+            });
+        if doc.save(&self.vault_dir).is_ok() {
+            self.pdf_sticky_draft.clear();
+            self.toast = Some("Sticky note saved".into());
+        }
+    }
+
+    pub fn pdf_delete_sticky(&mut self, rel: &str, id: &str) {
+        let mut doc = meteon_core::pdf_notes::PdfAnnotationDoc::load(&self.vault_dir, rel);
+        doc.sticky_notes.retain(|x| x.id != id);
+        let _ = doc.save(&self.vault_dir);
+    }
+
+    pub fn pdf_add_page_text(&mut self, rel: &str) {
+        let body = self.pdf_page_text_draft.trim().to_string();
+        if body.is_empty() {
+            return;
+        }
+        let mut doc = meteon_core::pdf_notes::PdfAnnotationDoc::load(&self.vault_dir, rel);
+        doc.extracted_pages.push(body);
+        doc.page_count = doc.extracted_pages.len();
+        if doc.save(&self.vault_dir).is_ok() {
+            self.pdf_page_text_draft.clear();
+            self.toast = Some("Page text indexed".into());
         }
     }
 
@@ -3314,5 +3536,94 @@ impl AppState {
                 page_id: Some("dbg-todo".into()),
             });
         }
+        if self.canvas_doc.nodes.is_empty() {
+            let a = self
+                .canvas_doc
+                .add_node("text", "Local Markdown", 16.0, 20.0);
+            let b = self
+                .canvas_doc
+                .add_node("sticky", "Offline Search", 180.0, 128.0);
+            let c = self
+                .canvas_doc
+                .add_node("text", "Encrypted Vault", 16.0, 210.0);
+            self.canvas_doc.set_node_color(&a, Some("#2783DE".into()));
+            self.canvas_doc.set_node_color(&b, Some("#D9730D".into()));
+            self.canvas_doc.set_node_color(&c, Some("#448361".into()));
+            self.canvas_doc.connect(&a, &b, Some("indexes".into()));
+            self.canvas_doc.connect(&a, &c, Some("secures".into()));
+        }
+        if let Some(mm) = self.mindmaps.first_mut()
+            && mm.nodes.len() <= 1
+        {
+            mm.rename_node("root", "Meteon 4.0");
+            mm.add_child(
+                "root",
+                "mm-core".into(),
+                "Core Engine".into(),
+                "#2783DE".into(),
+            );
+            mm.add_child(
+                "mm-core",
+                "mm-md".into(),
+                "Markdown Sync".into(),
+                "#448361".into(),
+            );
+            mm.add_child("root", "mm-ui".into(), "Mobile UI".into(), "#D9730D".into());
+        }
+        if self.flashcards.is_empty() {
+            self.flashcards.push(Flashcard {
+                id: "dbg-fc1".into(),
+                deck: "Architecture".into(),
+                question: "How does Meteon prevent partial file corruption?".into(),
+                answer: "Write to a temp file, fsync, then atomically rename.".into(),
+                interval_days: 0,
+                ease: 2.5,
+                reps: 0,
+                due_at: now - 60,
+            });
+            self.flashcards.push(Flashcard {
+                id: "dbg-fc2".into(),
+                deck: "Design".into(),
+                question: "What is the minimum Android touch target?".into(),
+                answer: "48dp × 48dp".into(),
+                interval_days: 3,
+                ease: 2.5,
+                reps: 1,
+                due_at: now + 86_400,
+            });
+        }
+        // Add a wiki-link between two seeded pages so Graph shows live edges
+        if let Some(d) = self.docs.get_mut("dbg-welcome") {
+            d.blocks.push(Block::new(
+                BlockKind::Paragraph,
+                "See [[To do list]] and [[Design notes]] for details.",
+            ));
+        }
+        let sample_pdf = meteon_core::pdf_notes::PdfAnnotationDoc {
+            pdf_rel_path: "Papers/Local-First.pdf".into(),
+            page_count: 2,
+            extracted_pages: vec![
+                "Plain Markdown files ensure long-term durability without lock-in.".into(),
+                "Atomic sidecar JSON stores highlights and sticky notes offline.".into(),
+            ],
+            highlights: vec![meteon_core::pdf_notes::PdfHighlight {
+                id: "dbg-h1".into(),
+                page_index: 0,
+                quote: "long-term durability".into(),
+                note: "Core design invariant".into(),
+                color: "#FDE68A".into(),
+                rect: [0.1, 0.2, 0.5, 0.05],
+                created_at: now,
+            }],
+            sticky_notes: vec![meteon_core::pdf_notes::PdfStickyNote {
+                id: "dbg-s1".into(),
+                page_index: 1,
+                x: 0.4,
+                y: 0.3,
+                text: "Verify offline search snippet".into(),
+                color: "#BFDBFE".into(),
+            }],
+        };
+        let _ = sample_pdf.save(&self.vault_dir);
     }
 }

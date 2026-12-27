@@ -7,6 +7,9 @@ use crate::{
         databases::database_screen,
         home::{home_overlays, home_screen},
         inbox::{inbox_overlays, inbox_screen},
+        knowledge::{
+            canvas_overlays, mindmap_overlays, mindmap_screen, pdf_notes_screen, tags_screen,
+        },
         onboarding::{
             create_profile_screen, preparing_overlay, splash_screen, tips_screen, use_case_screen,
         },
@@ -126,6 +129,8 @@ pub fn app() {
             || s.db_create_sheet_open
             || s.inbox_new_reminder_open
             || s.selected_task_id.is_some()
+            || s.selected_canvas_node_id.is_some()
+            || s.selected_mindmap_node_id.is_some()
             || s.assistant_open
             || s.selected_db_row.is_some()
             || !s.nav_stack.is_empty()
@@ -328,25 +333,13 @@ pub fn app() {
                                             files_screen(state, "Trash".into(), 2, p, scale);
                                         }
                                         Route::Tags | Route::TagView(_) => {
-                                            simple_tool_screen(
-                                                state,
-                                                "Tags".into(),
-                                                icons::TAGS,
-                                                "Tag pages with #hashtags inside the editor."
-                                                    .into(),
-                                                p,
-                                                scale,
-                                            );
+                                            tags_screen(state, p, scale);
                                         }
                                         Route::MindMap(_) => {
-                                            simple_tool_screen(
-                                                state,
-                                                "Mind map".into(),
-                                                icons::NETWORK,
-                                                "Outline connected ideas locally.".into(),
-                                                p,
-                                                scale,
-                                            );
+                                            mindmap_screen(state, p, scale);
+                                        }
+                                        Route::PdfNotes(_) => {
+                                            pdf_notes_screen(state, p, scale);
                                         }
                                         Route::VaultManager => {
                                             workspaces_screen(state, p, scale);
@@ -401,6 +394,8 @@ pub fn app() {
                             home_overlays(state, p, scale);
                             inbox_overlays(state, p, scale);
                             task_overlays(state, p, scale);
+                            canvas_overlays(state, p, scale);
+                            mindmap_overlays(state, p, scale);
                             assistant_sheet(state, p, scale);
 
                             let sheet_open = state.with(|s| {

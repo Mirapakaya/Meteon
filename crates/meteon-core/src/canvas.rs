@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CanvasNode {
     pub id: String,
     #[serde(rename = "type")]
@@ -16,7 +16,7 @@ pub struct CanvasNode {
     pub color: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CanvasEdge {
     pub id: String,
     #[serde(rename = "fromNode")]
@@ -34,7 +34,7 @@ pub struct StrokePoint {
     pub pressure: f32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HandwritingStroke {
     pub id: String,
     pub points: Vec<StrokePoint>,
@@ -43,7 +43,7 @@ pub struct HandwritingStroke {
     pub eraser: bool,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CanvasDoc {
     pub nodes: Vec<CanvasNode>,
     pub edges: Vec<CanvasEdge>,
@@ -61,25 +61,43 @@ impl CanvasDoc {
             kind: kind.to_string(),
             x,
             y,
-            width: 220.0,
-            height: 110.0,
+            width: 180.0,
+            height: 92.0,
             text: text.to_string(),
             color: None,
         });
         id
     }
 
+    pub fn update_node_text(&mut self, id: &str, text: &str) -> bool {
+        if let Some(n) = self.nodes.iter_mut().find(|n| n.id == id) {
+            n.text = text.to_string();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_node_color(&mut self, id: &str, color: Option<String>) -> bool {
+        if let Some(n) = self.nodes.iter_mut().find(|n| n.id == id) {
+            n.color = color;
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn move_node(&mut self, id: &str, dx: f32, dy: f32) {
         if let Some(n) = self.nodes.iter_mut().find(|n| n.id == id) {
-            n.x += dx;
-            n.y += dy;
+            n.x = (n.x + dx).max(0.0);
+            n.y = (n.y + dy).max(0.0);
         }
     }
 
     pub fn resize_node(&mut self, id: &str, width: f32, height: f32) {
         if let Some(n) = self.nodes.iter_mut().find(|n| n.id == id) {
-            n.width = width.max(80.0);
-            n.height = height.max(48.0);
+            n.width = width.clamp(88.0, 360.0);
+            n.height = height.clamp(52.0, 280.0);
         }
     }
 
@@ -108,12 +126,40 @@ impl CanvasDoc {
         if from == to {
             return;
         }
+        let exists =
+            self.nodes.iter().any(|n| n.id == from) && self.nodes.iter().any(|n| n.id == to);
+        if !exists {
+            return;
+        }
+        let dup = self
+            .edges
+            .iter()
+            .any(|e| e.from_node == from && e.to_node == to);
+        if dup {
+            return;
+        }
         self.edges.push(CanvasEdge {
             id: Uuid::new_v4().to_string(),
             from_node: from.to_string(),
             to_node: to.to_string(),
             label,
         });
+    }
+
+    pub fn delete_edge(&mut self, edge_id: &str) -> bool {
+        let before = self.edges.len();
+        self.edges.retain(|e| e.id != edge_id);
+        self.edges.len() != before
+    }
+
+    pub fn bounds(&self) -> (f32, f32) {
+        let mut max_x = 340.0_f32;
+        let mut max_y = 320.0_f32;
+        for n in &self.nodes {
+            max_x = max_x.max(n.x + n.width + 24.0);
+            max_y = max_y.max(n.y + n.height + 24.0);
+        }
+        (max_x, max_y)
     }
 
     pub fn add_stroke(&mut self, stroke: HandwritingStroke) {

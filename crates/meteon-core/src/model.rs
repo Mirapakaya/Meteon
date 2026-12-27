@@ -293,6 +293,7 @@ pub enum Route {
     ImportExport,
     Archive,
     Trash,
+    PdfNotes(String),
     Settings(SettingsTab),
 }
 

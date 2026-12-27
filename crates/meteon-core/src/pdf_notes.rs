@@ -26,7 +26,7 @@ pub struct PdfStickyNote {
     pub color: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct PdfAnnotationDoc {
     pub pdf_rel_path: String,
     pub page_count: usize,
@@ -44,12 +44,12 @@ impl PdfAnnotationDoc {
         let mut hits = Vec::new();
         for (idx, body) in self.extracted_pages.iter().enumerate() {
             if let Some(pos) = body.to_lowercase().find(&q) {
-                let start = pos.saturating_sub(24);
-                let end = (pos + q.len() + 32).min(body.len());
+                let start_char = body[..pos].chars().count().saturating_sub(24);
+                let match_chars = body[pos..pos + q.len()].chars().count();
                 let snippet: String = body
                     .chars()
-                    .skip(body[..start].chars().count())
-                    .take(body[start..end].chars().count())
+                    .skip(start_char)
+                    .take(match_chars + 56)
                     .collect();
                 hits.push((idx, snippet));
             }
@@ -57,15 +57,37 @@ impl PdfAnnotationDoc {
         hits
     }
 
+    pub fn sidecar_dir(vault_dir: &Path) -> PathBuf {
+        vault_dir.join(".meteon").join("pdf-notes")
+    }
+
     pub fn sidecar_path(vault_dir: &Path, pdf_rel_path: &str) -> PathBuf {
         let safe: String = pdf_rel_path
             .chars()
             .map(|c| if c.is_alphanumeric() { c } else { '_' })
             .collect();
-        vault_dir
-            .join(".meteon")
-            .join("pdf-notes")
-            .join(format!("{safe}.json"))
+        Self::sidecar_dir(vault_dir).join(format!("{safe}.json"))
+    }
+
+    pub fn list_sidecars(vault_dir: &Path) -> Vec<String> {
+        let dir = Self::sidecar_dir(vault_dir);
+        let Ok(entries) = fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.extension().and_then(|e| e.to_str()) == Some("json")
+                && let Ok(bytes) = fs::read(&p)
+                && let Ok(doc) = serde_json::from_slice::<Self>(&bytes)
+                && !doc.pdf_rel_path.trim().is_empty()
+            {
+                out.push(doc.pdf_rel_path);
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
     }
 
     pub fn save(&self, vault_dir: &Path) -> Result<(), String> {
@@ -86,6 +108,14 @@ impl PdfAnnotationDoc {
                 pdf_rel_path: pdf_rel_path.to_string(),
                 ..Default::default()
             })
+    }
+
+    pub fn delete_sidecar(vault_dir: &Path, pdf_rel_path: &str) -> Result<(), String> {
+        let path = Self::sidecar_path(vault_dir, pdf_rel_path);
+        if path.is_file() {
+            fs::remove_file(&path).map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 }
 
@@ -123,6 +153,9 @@ mod tests {
             color: "#BFDBFE".into(),
         });
         doc.save(dir.path()).unwrap();
+
+        let list = PdfAnnotationDoc::list_sidecars(dir.path());
+        assert_eq!(list, vec!["Papers/Rust.pdf"]);
 
         let loaded = PdfAnnotationDoc::load(dir.path(), "Papers/Rust.pdf");
         assert_eq!(loaded.highlights.len(), 1);

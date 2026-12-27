@@ -280,7 +280,7 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                             app.with_mut(|s| s.home_tools_open = !s.home_tools_open)
                         });
                     if tools_open {
-                        let tools: [(&'static str, &'static [u8], Route); 12] = [
+                        let tools: [(&'static str, &'static [u8], Route); 13] = [
                             ("Tasks", icons::CHECK_SQUARE, Route::Tasks),
                             ("Calendar", icons::CALENDAR, Route::Calendar),
                             ("Journal", icons::BOOK_OPEN, Route::Journal),
@@ -298,6 +298,11 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                             ("Flashcards", icons::LAYERS, Route::Flashcards),
                             ("Tags", icons::TAGS, Route::Tags),
                             ("Files", icons::FOLDER_OPEN, Route::Files),
+                            (
+                                "PDF notes",
+                                icons::HIGHLIGHTER,
+                                Route::PdfNotes(String::new()),
+                            ),
                             ("Templates", icons::FILE_TEXT, Route::Templates),
                             ("Quick capture", icons::ZAP, Route::QuickCapture),
                             ("Import & export", icons::DOWNLOAD, Route::ImportExport),
