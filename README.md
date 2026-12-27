@@ -10,14 +10,14 @@ A private, offline-first workspace for notes, databases, tasks, journals, flashc
 
 Latest alpha build (`debug-signed-alpha` until production signing secrets are added to repository Actions secrets):
 
-- Release: [v4.0.0-alpha.4](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.4)
-- APK: `Meteon_4.0.0-alpha.4_arm64.apk` (`17,993,293` bytes)
-- SHA-256: `bb4a0d54666e73d2db08c64c78becbcc9b0ada50decd472c7322ddae4f4b75ae`
-- CI run: [52067047074](https://github.com/Mirapakaya/Meteon/actions/runs/52067047074) (`Rust checks & tests`, `Android APK (arm64)`, and `Emulator Verification (x86_64)` passed on API 35 + `lavapipe`)
+- Release: [v4.0.0-alpha.5](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.5)
+- APK: `Meteon_4.0.0-alpha.5_arm64.apk` (`19,074,637` bytes)
+- SHA-256: `fe87a5e5863d53c9db2ab46781c2ef9f5ac5300dc5e5878efb9169ce5cd470ad`
+- CI run: [52078274401](https://github.com/Mirapakaya/Meteon/actions/runs/52078274401) (`Rust checks & tests`, `Android APK (arm64)`, and `Emulator Verification (x86_64)` passed on API 35 + `lavapipe`)
 
 ## Screenshots (Android Emulator, API 35)
 
-Captured from the pure Rust + Tessera 4.0 Android build using vendored Lucide SVG icons and bundled OFL fonts (`Inter`, `Source Serif 4`, `JetBrains Mono`). Onboarding, empty Home, fresh page typing (`FreshNote`), Trash, Restore, force-stop persistence, format/color, block actions, and page actions come from a clean fresh install; populated Home, Search, Inbox, and block menu use the debug-only `.meteon/seed-debug` flag.
+Captured from the pure Rust + Tessera 4.0 Android build using vendored Lucide SVG icons and bundled OFL fonts (`Inter`, `Source Serif 4`, `JetBrains Mono`). Onboarding, empty Home, fresh page typing (`FreshNote`), Trash, Restore, force-stop persistence, format/color, block actions, and page actions come from a clean fresh install; populated Home, databases (`Travel Log`), Search, Inbox, and block menu use the debug-only `.meteon/seed-debug` flag.
 
 | Create Profile (Light) | Create Profile (Dark) | Home Empty (Fresh) |
 |---|---|---|
@@ -31,34 +31,47 @@ Captured from the pure Rust + Tessera 4.0 Android build using vendored Lucide SV
 |---|---|---|
 | ![After Trash](docs/visual/p3-02-after-trash.png) | ![Trash](docs/visual/p3-03-trash.png) | ![Trash After Restore](docs/visual/p3-04-trash-after-restore.png) |
 
-| Insert Block (34 Types) | Format & Color | Block Actions |
+| Database Table + Footer | Row Detail Peek | Database Board |
 |---|---|---|
-| ![Insert Block](docs/visual/s13-block-menu.png) | ![Format Color](docs/visual/s14-format-color.png) | ![Block Actions](docs/visual/s15-block-actions.png) |
+| ![DB Table](docs/visual/p4-01-db-table.png) | ![DB Row Peek](docs/visual/p4-02-db-row-peek.png) | ![DB Board](docs/visual/p4-03-db-board.png) |
 
-| Page Actions (Per-Page Options) | Search | Search Filters |
+| Database Calendar | Database Gallery | Database Layout Picker (11) |
 |---|---|---|
-| ![Page Actions](docs/visual/s20-page-actions.png) | ![Search](docs/visual/s09-search.png) | ![Search Filters](docs/visual/s10-search-filters.png) |
+| ![DB Calendar](docs/visual/p4-04-db-calendar.png) | ![DB Gallery](docs/visual/p4-05-db-gallery.png) | ![DB Layout Picker](docs/visual/p4-06-db-layout-picker.png) |
 
-| Assistant (Off by Default) | Inbox | Settings (Light) |
+| Database View Settings | Insert Block (34 Types) | Format & Color |
 |---|---|---|
-| ![Assistant](docs/visual/s40-assistant.png) | ![Inbox](docs/visual/s43-inbox.png) | ![Settings Light](docs/visual/s44-settings-light.png) |
+| ![DB Settings](docs/visual/p4-07-db-settings.png) | ![Insert Block](docs/visual/s13-block-menu.png) | ![Format Color](docs/visual/s14-format-color.png) |
 
-| Settings (Dark) | New Menu | Workspace Menu |
+| Block Actions | Page Actions (Per-Page Options) | Search |
 |---|---|---|
-| ![Settings Dark](docs/visual/s44-settings-dark.png) | ![New Menu](docs/visual/s07-new-menu.png) | ![Workspace Menu](docs/visual/s08-workspace-menu.png) |
+| ![Block Actions](docs/visual/s15-block-actions.png) | ![Page Actions](docs/visual/s20-page-actions.png) | ![Search](docs/visual/s09-search.png) |
+
+| Search Filters | Assistant (Off by Default) | Inbox |
+|---|---|---|
+| ![Search Filters](docs/visual/s10-search-filters.png) | ![Assistant](docs/visual/s40-assistant.png) | ![Inbox](docs/visual/s43-inbox.png) |
+
+| Settings (Light) | Settings (Dark) | New Menu (Page, DB, Chat) |
+|---|---|---|
+| ![Settings Light](docs/visual/s44-settings-light.png) | ![Settings Dark](docs/visual/s44-settings-dark.png) | ![New Menu](docs/visual/s07-new-menu.png) |
+
+| Workspace Menu | | |
+|---|---|---|
+| ![Workspace Menu](docs/visual/s08-workspace-menu.png) | | |
 
 ## Architecture
 
-- `crates/meteon-core/` — document model, 34 block types, Markdown + lossless JSON round-trips, shortcuts & inline triggers, content-hashed attachment store (`assets.rs`), rich text, command layer, privacy-safe search, databases, tasks, calendar, journal, canvas, mind map, graph, flashcards, encryption.
+- `crates/meteon-core/` — document model, 34 block types, Markdown + lossless JSON round-trips, shortcuts & inline triggers, content-hashed attachment store (`assets.rs`), rich text, command layer, privacy-safe search, databases (19 property types, 22 rollup ops, 11 views, formulas, relations, automations, offline place parser), tasks, calendar, journal, canvas, mind map, graph, flashcards, encryption.
 - `src/save_worker.rs` — debounced (500 ms) background save queue with atomic flush and error reporting.
 - `src/design/` — linear sRGB light/dark tokens, typography scale, motion curves, embedded Lucide SVGs (`assets/icons/`), Meteon mark (`assets/brand/meteon-mark.svg`).
 - `src/components/` — custom `#[tessera]` component kit (zero Material 3 widget appearances).
-- `src/screens/` — onboarding, home, search, full block editor & sheets, databases, assistant, inbox, settings, workspaces & tools.
+- `src/screens/` — onboarding, home, search, full block editor & sheets, virtualized databases & management sheets, assistant, inbox, settings, workspaces & tools.
 - `src/platform/android.rs` — safe JNI helpers (`with_local_frame`, exception clearing, cached `getFilesDir`, `uiMode`, `fontScale`, `ClipboardManager`).
 
 ## Current Status
 
 - **Phase 1** (Bugs 1–14, command layer, undo history, incremental saves, Trash safety, fresh-install onboarding): **Tested** & **Verified on emulator**.
 - **Phase 2** (34 block types, shortcuts & triggers, tables/columns/tabs, synced blocks, backlinks, per-page options, attachments core, auto-focus IME): **Tested** & core flows **Verified on emulator**.
-- **Phase 3** (Recursive Home tree, `last_opened_at` Recents, favorite reordering, clean empty page title, privacy-safe search, upgraded Comments & History, full Workspaces screen, Help sheet, fresh-to-restore flow): **Tested** (58/58 workspace tests passing) & core fresh-to-restore flow **Verified on emulator** (API 35, zero crashes).
+- **Phase 3** (Recursive Home tree, `last_opened_at` Recents, favorite reordering, clean empty page title, privacy-safe search, upgraded Comments & History, full Workspaces screen, Help sheet, fresh-to-restore flow): **Tested** & core fresh-to-restore flow **Verified on emulator**.
+- **Phase 4** (Databases: all 19 property types, 22 rollups, formulas, relations, button actions, automations, color rules, real CSV import/export, all 11 virtualized views, 8 management sheets, editable row peek, 1,000-row smooth indexing): **Tested** (62/62 workspace tests passing; 1,000-row filter+sort+group+save+reload ~30 ms) & Table/Row Peek/Board/Calendar/Gallery/Layout Picker/View Settings **Verified on emulator** (API 35, zero crashes).
 - See [docs/STATUS.md](docs/STATUS.md) and [docs/BACKLOG.md](docs/BACKLOG.md) for exact status and open gaps.
