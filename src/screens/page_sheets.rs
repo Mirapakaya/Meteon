@@ -764,7 +764,9 @@ pub fn templates_screen(app: State<AppState>, p: Palette, scale: f32) {
             .iter()
             .filter(|t| {
                 cat.is_none_or(|c| t.category == c)
-                    && (q.trim().is_empty() || t.title.to_lowercase().contains(&q))
+                    && (q.trim().is_empty()
+                        || t.title.to_lowercase().contains(&q)
+                        || t.description.to_lowercase().contains(&q))
             })
             .count()
     });
@@ -829,7 +831,7 @@ pub fn templates_screen(app: State<AppState>, p: Palette, scale: f32) {
                     .iter()
                     .filter(|t| {
                         cat.is_none_or(|c| t.category == c)
-                            && (q.trim().is_empty() || t.title.to_lowercase().contains(&q))
+                            && (q.trim().is_empty() || t.title.to_lowercase().contains(&q) || t.description.to_lowercase().contains(&q))
                     })
                     .nth(i)
                     .cloned()
@@ -849,5 +851,61 @@ pub fn templates_screen(app: State<AppState>, p: Palette, scale: f32) {
                         });
                 });
             }
+        })
+        .item(move || {
+            let custom = app.with(|s| s.custom_templates.clone());
+            column().modifier(Modifier::new().fill_max_width()).children(move || {
+                let custom = custom.clone();
+                if tpl_count == 0 && custom.is_empty() {
+                    empty_state(
+                        icons::FILE_TEXT,
+                        "No matching templates".into(),
+                        "Try clearing search or picking All.".into(),
+                        p,
+                        scale,
+                    );
+                }
+                if !custom.is_empty() {
+                    spacer().modifier(Modifier::new().height(SPACE_8));
+                    txt("Your templates".into(), FS_CAPTION, 600, p.text_muted, scale)
+                        .family("Inter")
+                        .single_line(true);
+                    spacer().modifier(Modifier::new().height(Dp(4.0)));
+                    grouped_list(p).children(move || {
+                        let len = custom.len();
+                        for (idx, ct) in custom.iter().cloned().enumerate() {
+                            let c_use = ct.clone();
+                            let c_del = ct.id.clone();
+                            row()
+                                .modifier(Modifier::new().fill_max_width().padding_symmetric(SPACE_12, SPACE_8))
+                                .cross_axis_alignment(CrossAxisAlignment::Center)
+                                .children(move || {
+                                    let c_use = c_use.clone();
+                                    let c_del = c_del.clone();
+                                    let c_lbl_t = c_use.title.clone();
+                                    let c_lbl_d = c_use.description.clone();
+                                    column().modifier(Modifier::new().weight(1.0)).children(move || {
+                                        txt(c_lbl_t.clone(), FS_SECTION, 500, p.text, scale).family("Inter").single_line(true);
+                                        txt(c_lbl_d.clone(), FS_CAPTION, 400, p.text_muted, scale).family("Inter").single_line(true);
+                                    });
+                                    text_action("Use".into(), p.accent, scale).on_click(move || {
+                                        app.with_mut(|s| {
+                                            let doc = meteon_core::markdown::parse_markdown_blocks(&c_use.markdown);
+                                            s.create_page(&c_use.title, None, doc);
+                                        });
+                                    });
+                                    ghost_icon(icons::TRASH_2, p.danger, "Delete".into()).on_click(move || {
+                                        app.with_mut(|s| {
+                                            s.custom_templates.retain(|x| x.id != c_del);
+                                            s.persist_meta();
+                                        });
+                                    });
+                                });
+                            if idx + 1 < len { hline(p.divider); }
+                        }
+                    });
+                }
+                spacer().modifier(Modifier::new().height(Dp(80.0)));
+            });
         });
 }

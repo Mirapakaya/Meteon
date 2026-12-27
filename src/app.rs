@@ -124,6 +124,8 @@ pub fn app() {
             || s.db_automations_open
             || s.db_import_csv_open
             || s.db_create_sheet_open
+            || s.inbox_new_reminder_open
+            || s.selected_task_id.is_some()
             || s.assistant_open
             || s.selected_db_row.is_some()
             || !s.nav_stack.is_empty()

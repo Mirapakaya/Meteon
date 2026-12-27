@@ -28,12 +28,12 @@ pub struct PlatformCapabilities {
 pub fn capabilities() -> PlatformCapabilities {
     PlatformCapabilities {
         app_files_dir: true,
-        saf_picker: false,          // JNI ActivityResultLauncher not yet wired
-        photo_picker: false,        // JNI PhotoPicker not yet wired
-        keystore: false,            // JNI AndroidKeyStore not yet wired
-        alarm_notifications: false, // JNI AlarmManager + NotificationChannel not yet wired
-        share_intent: false,        // JNI Intent.ACTION_SEND receiver not yet wired
-        talkback_accesskit: false,  // Tessera Android AccessKit adapter not yet connected upstream
+        saf_picker: false,   // JNI ActivityResultLauncher not yet wired
+        photo_picker: false, // JNI PhotoPicker not yet wired
+        keystore: false,     // JNI AndroidKeyStore not yet wired
+        alarm_notifications: cfg!(target_os = "android"),
+        share_intent: false, // JNI Intent.ACTION_SEND receiver not yet wired
+        talkback_accesskit: false, // Tessera Android AccessKit adapter not yet connected upstream
     }
 }
 
@@ -97,15 +97,119 @@ pub fn secure_storage_status() -> &'static str {
     }
 }
 
-/// Honestly reports whether OS-level scheduled notifications are active yet.
-pub fn schedule_local_reminder(title: &str, due_at: i64) -> bool {
-    let caps = capabilities();
-    if caps.alarm_notifications {
-        log::info!("Scheduling native reminder at {due_at}: {title}");
-        true
-    } else {
-        log::info!("Stored local in-app reminder for {due_at} (AlarmManager JNI pending)");
+/// Schedule a persistent Android `AlarmManager` notification (survives reboot via `BOOT_COMPLETED`).
+pub fn schedule_native_reminder(id: &str, title: &str, body: &str, trigger_at_unix: i64) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        let ms = trigger_at_unix.saturating_mul(1000);
+        return with_android_env(|env, context| {
+            let cls = load_app_class(env, context, "org.phireox.meteon.ReminderBridge")?;
+            let jid = env.new_string(id)?;
+            let jtitle = env.new_string(title)?;
+            let jbody = env.new_string(body)?;
+            env.call_static_method(
+                cls,
+                "schedule",
+                "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Z",
+                &[
+                    context.into(),
+                    (&jid).into(),
+                    (&jtitle).into(),
+                    (&jbody).into(),
+                    ms.into(),
+                ],
+            )?
+            .z()
+        })
+        .unwrap_or(false);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (id, title, body, trigger_at_unix);
         false
+    }
+}
+
+/// Cancel a scheduled Android `AlarmManager` reminder and remove its reboot record.
+#[allow(dead_code)]
+pub fn cancel_native_reminder(id: &str) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        return with_android_env(|env, context| {
+            let cls = load_app_class(env, context, "org.phireox.meteon.ReminderBridge")?;
+            let jid = env.new_string(id)?;
+            env.call_static_method(
+                cls,
+                "cancel",
+                "(Landroid/content/Context;Ljava/lang/String;)Z",
+                &[context.into(), (&jid).into()],
+            )?
+            .z()
+        })
+        .unwrap_or(false);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = id;
+        false
+    }
+}
+
+/// Check whether local OS notifications are permitted on Android (cached 2s).
+pub fn has_notification_permission() -> bool {
+    #[cfg(target_os = "android")]
+    {
+        use std::sync::{Mutex, OnceLock};
+        use std::time::{Duration, Instant};
+        static CACHE: OnceLock<Mutex<(Instant, bool)>> = OnceLock::new();
+        let query = || {
+            with_android_env(|env, context| {
+                let cls = load_app_class(env, context, "org.phireox.meteon.ReminderBridge")?;
+                env.call_static_method(
+                    cls,
+                    "hasNotificationPermission",
+                    "(Landroid/content/Context;)Z",
+                    &[context.into()],
+                )?
+                .z()
+            })
+            .unwrap_or(false)
+        };
+        let lock = CACHE.get_or_init(|| Mutex::new((Instant::now(), query())));
+        if let Ok(mut guard) = lock.lock() {
+            if guard.0.elapsed() >= Duration::from_secs(2) {
+                guard.1 = query();
+                guard.0 = Instant::now();
+            }
+            return guard.1;
+        }
+        return false;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        true
+    }
+}
+
+/// Request `POST_NOTIFICATIONS` on Android 13+ (no-op on older versions or non-Android hosts).
+pub fn request_notification_permission() -> bool {
+    #[cfg(target_os = "android")]
+    {
+        return with_android_env(|env, context| {
+            let cls = load_app_class(env, context, "org.phireox.meteon.ReminderBridge")?;
+            env.call_static_method(
+                cls,
+                "requestNotificationPermission",
+                "(Landroid/content/Context;)Z",
+                &[context.into()],
+            )?
+            .z()
+        })
+        .unwrap_or(false);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        true
     }
 }
 
@@ -185,6 +289,28 @@ fn with_android_env<T>(
         return None;
     }
     res.ok()
+}
+
+/// Load an app-packaged Java class via the Context ClassLoader (works on any native thread).
+#[cfg(target_os = "android")]
+fn load_app_class<'a>(
+    env: &mut jni::JNIEnv<'a>,
+    context: &jni::objects::JObject<'_>,
+    dotted_name: &str,
+) -> jni::errors::Result<jni::objects::JClass<'a>> {
+    let loader = env
+        .call_method(context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
+        .l()?;
+    let cname = env.new_string(dotted_name)?;
+    let cls_obj = env
+        .call_method(
+            &loader,
+            "loadClass",
+            "(Ljava/lang/String;)Ljava/lang/Class;",
+            &[(&cname).into()],
+        )?
+        .l()?;
+    Ok(jni::objects::JClass::from(cls_obj))
 }
 
 #[cfg(target_os = "android")]

@@ -391,37 +391,46 @@ pub fn home_overlays(app: State<AppState>, p: Palette, scale: f32) {
             .title("New database".into())
             .on_dismiss(move || app.with_mut(|s| s.db_create_sheet_open = false))
             .children(move || {
-                let draft = app.with(|s| s.db_new_db_name.clone());
-                bare_input(
-                    draft,
-                    "Database name…".into(),
-                    false,
-                    FS_BODY,
-                    500,
-                    p,
-                    scale,
-                )
-                .family("Inter")
-                .sync_key("home-new-db".into())
-                .single_line(true)
-                .auto_focus(true)
-                .on_change(move |v: String| {
-                    app.with_mut(|s| s.db_new_db_name = v.clone());
-                    v
-                });
-                hline(p.divider);
-                spacer().modifier(Modifier::new().height(SPACE_12));
-                primary_button("Create database".into(), true, p, scale).on_click(move || {
-                    app.with_mut(|s| {
-                        let name = s.db_new_db_name.trim().to_string();
-                        let id =
-                            s.create_database(if name.is_empty() { "Database" } else { &name });
-                        s.db_create_sheet_open = false;
-                        s.db_new_db_name.clear();
-                        s.navigate(Route::Database(id));
+                column()
+                    .modifier(Modifier::new().fill_max_width())
+                    .children(move || {
+                        let draft = app.with(|s| s.db_new_db_name.clone());
+                        bare_input(
+                            draft,
+                            "Database name…".into(),
+                            false,
+                            FS_BODY,
+                            500,
+                            p,
+                            scale,
+                        )
+                        .family("Inter")
+                        .sync_key("home-new-db".into())
+                        .single_line(true)
+                        .auto_focus(true)
+                        .on_change(move |v: String| {
+                            app.with_mut(|s| s.db_new_db_name = v.clone());
+                            v
+                        });
+                        hline(p.divider);
+                        spacer().modifier(Modifier::new().height(SPACE_12));
+                        primary_button("Create database".into(), true, p, scale).on_click(
+                            move || {
+                                app.with_mut(|s| {
+                                    let name = s.db_new_db_name.trim().to_string();
+                                    let id = s.create_database(if name.is_empty() {
+                                        "Database"
+                                    } else {
+                                        &name
+                                    });
+                                    s.db_create_sheet_open = false;
+                                    s.db_new_db_name.clear();
+                                    s.navigate(Route::Database(id));
+                                });
+                            },
+                        );
+                        spacer().modifier(Modifier::new().height(SPACE_12));
                     });
-                });
-                spacer().modifier(Modifier::new().height(SPACE_12));
             });
     }
 

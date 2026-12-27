@@ -29,7 +29,10 @@ use meteon_core::{
         save_workspace,
     },
     storage::{atomic_write_bytes, build_backup, safe_filename},
-    tasks::{CalendarViewMode, Priority, Recurrence, TaskItem},
+    tasks::{
+        CalendarViewMode, Priority, Recurrence, TaskFilter, TaskItem, add_subtask, delete_subtask,
+        delete_task, sync_overdue_notifications, toggle_subtask,
+    },
     templates::{BuiltinTemplate, CustomTemplate, TemplateCategory, builtin_templates},
 };
 use uuid::Uuid;
@@ -166,6 +169,14 @@ pub struct AppState {
     pub db_cached_indices: Vec<usize>,
     pub inbox_filter: usize,
     pub inbox_filter_open: bool,
+    pub inbox_new_reminder_open: bool,
+    pub reminder_draft_title: String,
+    pub reminder_draft_body: String,
+    pub reminder_delay_idx: usize,
+    pub task_filter: TaskFilter,
+    pub selected_task_id: Option<String>,
+    pub task_confirm_delete: Option<String>,
+    pub task_subtask_draft: String,
     pub chats_sheet_open: bool,
     pub local_chats: Vec<String>,
     pub assistant_persona_name: String,
@@ -390,6 +401,14 @@ impl AppState {
             db_cached_indices: Vec::new(),
             inbox_filter: 0,
             inbox_filter_open: false,
+            inbox_new_reminder_open: false,
+            reminder_draft_title: String::new(),
+            reminder_draft_body: String::new(),
+            reminder_delay_idx: 0,
+            task_filter: TaskFilter::Open,
+            selected_task_id: None,
+            task_confirm_delete: None,
+            task_subtask_draft: String::new(),
             chats_sheet_open: false,
             local_chats,
             assistant_persona_name,
@@ -550,6 +569,9 @@ impl AppState {
         {
             p.last_opened_at = Some(now_unix());
         }
+        if matches!(self.route, Route::Inbox) {
+            self.sync_inbox_from_tasks();
+        }
         if let Route::Database(id) = &self.route {
             let id_c = id.clone();
             self.refresh_db_cache(&id_c);
@@ -588,6 +610,7 @@ impl AppState {
             &mut self.db_import_csv_open,
             &mut self.db_create_sheet_open,
             &mut self.inbox_filter_open,
+            &mut self.inbox_new_reminder_open,
             &mut self.chats_sheet_open,
         ] {
             if *flag {
@@ -617,6 +640,13 @@ impl AppState {
         }
         if self.selected_db_row.is_some() {
             self.selected_db_row = None;
+            self.selected_task_id = None;
+            self.task_confirm_delete = None;
+            return true;
+        }
+        if self.selected_task_id.is_some() {
+            self.selected_task_id = None;
+            self.task_confirm_delete = None;
             return true;
         }
         if let Route::Settings(tab) = self.route
@@ -1146,27 +1176,255 @@ impl AppState {
             depends_on: Vec::new(),
         });
         self.new_task_text.clear();
-        let native_ok = crate::platform::android::schedule_local_reminder(clean, now_unix());
-        self.persist_workspace();
-        self.toast = Some(if native_ok {
-            "Task added & reminder scheduled".into()
-        } else {
-            "Task saved locally".into()
-        });
+        self.persist_meta();
+        self.toast = Some("Task added".into());
     }
 
     pub fn toggle_task_done(&mut self, task_id: &str) {
         let mut next_occ = None;
+        let mut cancel_rem = false;
         if let Some(t) = self.tasks.iter_mut().find(|t| t.id == task_id) {
             t.toggle_done();
             if t.done {
+                cancel_rem = t.reminder_at.take().is_some();
                 next_occ = t.next_occurrence(Uuid::new_v4().to_string());
             }
         }
+        if cancel_rem {
+            crate::platform::android::cancel_native_reminder(&format!("task-{task_id}"));
+        }
         if let Some(next) = next_occ {
             self.tasks.push(next);
+            self.toast = Some("Completed · next occurrence created".into());
         }
-        self.persist_workspace();
+        self.persist_meta();
+    }
+
+    pub fn update_task_title(&mut self, task_id: &str, title: &str) {
+        if let Some(t) = self.tasks.iter_mut().find(|x| x.id == task_id) {
+            t.title = title.to_string();
+            self.persist_meta();
+        }
+    }
+
+    pub fn update_task_notes(&mut self, task_id: &str, notes: &str) {
+        if let Some(t) = self.tasks.iter_mut().find(|x| x.id == task_id) {
+            t.notes = notes.to_string();
+            self.persist_meta();
+        }
+    }
+
+    pub fn set_task_priority(&mut self, task_id: &str, prio: Priority) {
+        if let Some(t) = self.tasks.iter_mut().find(|x| x.id == task_id) {
+            t.priority = prio;
+            self.persist_meta();
+        }
+    }
+
+    pub fn set_task_due_date(&mut self, task_id: &str, iso: &str) {
+        let clean = iso.trim();
+        if let Some(t) = self.tasks.iter_mut().find(|x| x.id == task_id) {
+            t.due_date = if clean.is_empty() {
+                None
+            } else {
+                Some(clean.to_string())
+            };
+            self.persist_meta();
+        }
+    }
+
+    pub fn set_task_repeat(&mut self, task_id: &str, repeat: Recurrence) {
+        if let Some(t) = self.tasks.iter_mut().find(|x| x.id == task_id) {
+            t.repeat = repeat;
+            self.persist_meta();
+        }
+    }
+
+    pub fn set_task_reminder_in(&mut self, task_id: &str, delay_secs: i64) {
+        let rem_id = format!("task-{task_id}");
+        if delay_secs <= 0 {
+            if let Some(t) = self.tasks.iter_mut().find(|x| x.id == task_id) {
+                t.reminder_at = None;
+            }
+            crate::platform::android::cancel_native_reminder(&rem_id);
+            self.persist_meta();
+            self.toast = Some("Reminder cleared".into());
+            return;
+        }
+        let trigger = now_unix() + delay_secs;
+        let title = if let Some(t) = self.tasks.iter_mut().find(|x| x.id == task_id) {
+            t.reminder_at = Some(trigger);
+            t.title.clone()
+        } else {
+            return;
+        };
+        let native_ok = crate::platform::android::schedule_native_reminder(
+            &rem_id,
+            &format!("Task: {title}"),
+            "Scheduled reminder from Meteon",
+            trigger,
+        );
+        self.notifications.push(NotificationItem {
+            id: format!("rem-{rem_id}-{trigger}"),
+            title: format!("Reminder: {title}"),
+            body: "Scheduled local reminder".into(),
+            page_id: None,
+            due_at: trigger,
+            read: false,
+            archived: false,
+        });
+        self.persist_meta();
+        self.toast = Some(if native_ok {
+            "OS reminder scheduled".into()
+        } else {
+            "In-app reminder saved".into()
+        });
+    }
+
+    pub fn add_task_subtask(&mut self, task_id: &str) {
+        let sub = self.task_subtask_draft.clone();
+        if add_subtask(&mut self.tasks, task_id, &sub) {
+            self.task_subtask_draft.clear();
+            self.persist_meta();
+        }
+    }
+
+    pub fn toggle_task_subtask(&mut self, task_id: &str, idx: usize) {
+        if toggle_subtask(&mut self.tasks, task_id, idx) {
+            self.persist_meta();
+        }
+    }
+
+    pub fn delete_task_subtask(&mut self, task_id: &str, idx: usize) {
+        if delete_subtask(&mut self.tasks, task_id, idx) {
+            self.persist_meta();
+        }
+    }
+
+    pub fn delete_task_cmd(&mut self, task_id: &str) {
+        crate::platform::android::cancel_native_reminder(&format!("task-{task_id}"));
+        if delete_task(&mut self.tasks, task_id) {
+            self.selected_task_id = None;
+            self.task_confirm_delete = None;
+            self.persist_meta();
+            self.toast = Some("Task deleted".into());
+        }
+    }
+
+    pub fn open_or_create_journal_for(&mut self, iso_date: &str) -> PageId {
+        self.journal_date = iso_date.to_string();
+        if let Some(id) = self
+            .pages
+            .iter()
+            .find(|p| p.daily_date.as_deref() == Some(iso_date) && p.trashed_at.is_none())
+            .map(|p| p.id.clone())
+        {
+            self.navigate(Route::Page(id.clone()));
+            return id;
+        }
+        let doc = BlockDoc {
+            blocks: vec![
+                Block::new(BlockKind::Heading2, "Priorities"),
+                Block::new(BlockKind::Todo, ""),
+                Block::new(BlockKind::Heading2, "Notes"),
+                Block::new(BlockKind::Paragraph, ""),
+            ],
+        };
+        let id = self.create_page(&format!("{iso_date} Journal"), Some("📓"), doc);
+        if let Some(p) = self.pages.iter_mut().find(|p| p.id == id) {
+            p.daily_date = Some(iso_date.to_string());
+            p.kind = PageKind::Journal;
+        }
+        self.persist_meta();
+        id
+    }
+
+    pub fn create_inbox_reminder(&mut self) {
+        let title = self.reminder_draft_title.trim().to_string();
+        if title.is_empty() {
+            self.toast = Some("Reminder title required".into());
+            return;
+        }
+        let body = self.reminder_draft_body.trim().to_string();
+        let delay = match self.reminder_delay_idx {
+            0 => 60_i64,
+            1 => 900_i64,
+            2 => 3600_i64,
+            _ => 86_400_i64,
+        };
+        let trigger = now_unix() + delay;
+        let id = format!("inbox-rem-{}", Uuid::new_v4());
+        let native_ok = crate::platform::android::schedule_native_reminder(
+            &id,
+            &title,
+            if body.is_empty() {
+                "Local reminder from Meteon"
+            } else {
+                &body
+            },
+            trigger,
+        );
+        self.notifications.push(NotificationItem {
+            id,
+            title,
+            body: if body.is_empty() {
+                "Scheduled local reminder".into()
+            } else {
+                body
+            },
+            page_id: None,
+            due_at: trigger,
+            read: false,
+            archived: false,
+        });
+        self.reminder_draft_title.clear();
+        self.reminder_draft_body.clear();
+        self.inbox_new_reminder_open = false;
+        self.persist_meta();
+        self.toast = Some(if native_ok {
+            "Reminder scheduled".into()
+        } else {
+            "In-app reminder saved".into()
+        });
+    }
+
+    pub fn mark_notification_read(&mut self, id: &str) {
+        if let Some(n) = self.notifications.iter_mut().find(|x| x.id == id) {
+            n.read = true;
+            self.persist_meta();
+        }
+    }
+
+    pub fn mark_all_notifications_read(&mut self) {
+        for n in &mut self.notifications {
+            n.read = true;
+        }
+        self.persist_meta();
+    }
+
+    pub fn toggle_notification_archived(&mut self, id: &str) {
+        if let Some(n) = self.notifications.iter_mut().find(|x| x.id == id) {
+            n.archived = !n.archived;
+            self.persist_meta();
+        }
+    }
+
+    pub fn delete_notification(&mut self, id: &str) {
+        crate::platform::android::cancel_native_reminder(id);
+        self.notifications.retain(|x| x.id != id);
+        self.persist_meta();
+    }
+
+    pub fn sync_inbox_from_tasks(&mut self) {
+        let added = sync_overdue_notifications(
+            &self.tasks,
+            &mut self.notifications,
+            &today_iso(),
+            now_unix(),
+        );
+        if added > 0 {
+            self.persist_meta();
+        }
     }
 
     pub fn add_flashcard(&mut self, deck: &str, question: &str, answer: &str) {
