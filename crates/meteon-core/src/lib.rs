@@ -1,6 +1,7 @@
 pub mod assistant;
 pub mod canvas;
 pub mod clock;
+pub mod commands;
 pub mod comments;
 pub mod database;
 pub mod editor;

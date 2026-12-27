@@ -32,7 +32,7 @@ use tessera_components::{
 };
 use tessera_foundation::modifier::ModifierExt as _;
 use tessera_ui::{
-    Color, Modifier, WindowInsets, remember, system_back::system_back_handler, tessera,
+    Color, Dp, Modifier, WindowInsets, remember, system_back::system_back_handler, tessera,
 };
 
 /// Minimal invisible context carrier required by Tessera's `text` / `text_input` internals.
@@ -65,14 +65,33 @@ pub fn app() {
     if in_flight {
         state.with_mut(|s| s.poll_ai_worker());
     }
+    if state.with(|s| s.save_worker.has_error()) {
+        state.with_mut(|s| s.poll_save_errors());
+    }
 
-    let (theme_mode, scale, onboarding_step, show_gallery, preparing) = state.with(|s| {
+    let (
+        theme_mode,
+        scale,
+        onboarding_step,
+        onboarding_complete,
+        show_gallery,
+        preparing,
+        corrupt_warning,
+        last_save_error,
+        confirm_del,
+        confirm_empty,
+    ) = state.with(|s| {
         (
             s.prefs.theme,
             s.prefs.text_scale,
             s.onboarding_step,
+            s.onboarding_complete,
             s.show_gallery,
             s.preparing_overlay,
+            s.corrupt_warning.clone(),
+            s.last_save_error.clone(),
+            s.confirm_delete_forever.clone(),
+            s.confirm_empty_trash,
         )
     });
     let p = Palette::for_mode(theme_mode);
@@ -111,10 +130,16 @@ pub fn app() {
     material_theme()
         .theme(move || neutral_theme_carrier(p))
         .child(move || {
+            let corrupt_warning = corrupt_warning.clone();
+            let last_save_error = last_save_error.clone();
+            let confirm_del = confirm_del.clone();
             surface()
                 .modifier(Modifier::new().fill_max_size())
                 .style(SurfaceStyle::Filled { color: p.bg })
                 .child(move || {
+                    let corrupt_warning = corrupt_warning.clone();
+                    let last_save_error = last_save_error.clone();
+                    let confirm_del = confirm_del.clone();
                     boxed()
                         .modifier(
                             Modifier::new()
@@ -122,6 +147,9 @@ pub fn app() {
                                 .window_insets_padding(WindowInsets::SafeDrawing),
                         )
                         .children(move || {
+                            let corrupt_warning = corrupt_warning.clone();
+                            let last_save_error = last_save_error.clone();
+                            let confirm_del = confirm_del.clone();
                             if show_gallery {
                                 component_gallery_screen(p, scale)
                                     .on_back(move || state.with_mut(|s| s.show_gallery = false));
@@ -142,7 +170,11 @@ pub fn app() {
                                     return;
                                 }
                                 99 => {
-                                    splash_screen(p);
+                                    splash_screen(state, p);
+                                    return;
+                                }
+                                0 if !onboarding_complete => {
+                                    splash_screen(state, p);
                                     return;
                                 }
                                 _ => {}
@@ -171,10 +203,43 @@ pub fn app() {
                                     | Route::Database(_)
                             );
 
+                            let corrupt_warning_b = corrupt_warning.clone();
+                            let last_save_error_b = last_save_error.clone();
                             column().modifier(Modifier::new().fill_max_size()).children(
                                 move || {
                                     let route = route.clone();
                                     let initial = initial.clone();
+                                    if let Some(warn) = corrupt_warning_b.clone().or_else(|| last_save_error_b.clone()) {
+                                        surface()
+                                            .modifier(Modifier::new().fill_max_width())
+                                            .style(SurfaceStyle::Filled { color: p.highlight })
+                                            .child(move || {
+                                                let warn = warn.clone();
+                                                tessera_components::row::row()
+                                                    .modifier(
+                                                        Modifier::new()
+                                                            .fill_max_width()
+                                                            .padding_symmetric(EDGE, SPACE_8),
+                                                    )
+                                                    .cross_axis_alignment(
+                                                        tessera_components::alignment::CrossAxisAlignment::Center,
+                                                    )
+                                                    .children(move || {
+                                                        icon_vec(icons::ALERT_TRIANGLE, Dp(18.0), p.danger);
+                                                        tessera_components::spacer::spacer()
+                                                            .modifier(Modifier::new().width(SPACE_8));
+                                                        txt(warn.clone(), FS_CAPTION, 500, p.text, scale)
+                                                            .family("Inter")
+                                                            .single_line(false);
+                                                        tessera_components::spacer::spacer()
+                                                            .modifier(Modifier::new().weight(1.0));
+                                                        text_action("Retry".into(), p.accent, scale)
+                                                            .on_click(move || {
+                                                                state.with_mut(|s| s.retry_save())
+                                                            });
+                                                    });
+                                            });
+                                    }
                                     if show_top_pills {
                                         top_pills(initial, route.clone(), unread, p, scale)
                                             .on_avatar(move || {
@@ -329,6 +394,38 @@ pub fn app() {
                             if let Some(msg) = toast {
                                 toast_bar(msg, p, scale)
                                     .on_dismiss(move || state.with_mut(|s| s.toast = None));
+                            }
+
+                            if let Some(del_id) = confirm_del.clone() {
+                                modal_dialog(
+                                    "Delete forever?".into(),
+                                    "This permanently deletes this page and its sub-pages from disk. This cannot be undone.".into(),
+                                    "Delete forever".into(),
+                                    true,
+                                    p,
+                                    scale,
+                                )
+                                .on_confirm(move || {
+                                    state.with_mut(|s| s.delete_page_forever_cmd(&del_id))
+                                })
+                                .on_cancel(move || {
+                                    state.with_mut(|s| s.confirm_delete_forever = None)
+                                });
+                            }
+
+                            if confirm_empty {
+                                modal_dialog(
+                                    "Empty Trash?".into(),
+                                    "Every page in Trash will be permanently deleted from disk. This cannot be undone.".into(),
+                                    "Empty Trash".into(),
+                                    true,
+                                    p,
+                                    scale,
+                                )
+                                .on_confirm(move || state.with_mut(|s| s.empty_trash_cmd()))
+                                .on_cancel(move || {
+                                    state.with_mut(|s| s.confirm_empty_trash = false)
+                                });
                             }
 
                             if preparing {

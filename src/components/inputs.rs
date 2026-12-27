@@ -1,4 +1,4 @@
-//! Minimal hairline TextInput and floating bottom SearchField reusing Tessera's IME core.
+//! Borderless/clean inputs using Tessera's text_input IME core with custom visual chrome.
 
 use crate::components::primitives::icon_vec;
 use crate::design::icons;
@@ -7,14 +7,49 @@ use tessera_components::{
     alignment::{Alignment, CrossAxisAlignment},
     md3::{
         surface::{SurfaceStyle, surface},
-        text_input::text_input,
+        text_input::{TextInputController, text_input},
     },
     row::row,
     spacer::spacer,
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Callback, CallbackWith, Color, Dp, Modifier, tessera};
+use tessera_ui::{
+    Callback, CallbackWith, Color, Dp, Modifier, remember, remember_with_key, tessera,
+};
 
+/// Detect whether `next` differs from `prev` by inserting a newline (`'\n'`).
+/// Returns the byte offset in `prev` where the newline was inserted.
+pub fn find_inserted_newline(prev: &str, next: &str) -> Option<usize> {
+    if next.len() <= prev.len() {
+        return None;
+    }
+    let pb = prev.as_bytes();
+    let nb = next.as_bytes();
+    let mut prefix = 0usize;
+    while prefix < pb.len() && prefix < nb.len() && pb[prefix] == nb[prefix] {
+        prefix += 1;
+    }
+    while prefix > 0 && !prev.is_char_boundary(prefix) {
+        prefix -= 1;
+    }
+    let mut suffix = 0usize;
+    while suffix < pb.len().saturating_sub(prefix)
+        && suffix < nb.len().saturating_sub(prefix)
+        && pb[pb.len() - 1 - suffix] == nb[nb.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    let inserted = &next[prefix..next.len() - suffix];
+    if let Some(nl_rel) = inserted.find('\n') {
+        let split_pos = prefix + nl_rel;
+        if prev.is_char_boundary(split_pos) {
+            return Some(split_pos);
+        }
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
 #[tessera]
 pub fn clean_input(
     value: String,
@@ -28,7 +63,7 @@ pub fn clean_input(
     scale: f32,
     on_change: Option<CallbackWith<String, String>>,
 ) {
-    let st = text_style(sp(font_size, scale), 400, 1.4, family);
+    let st = text_style(sp(font_size, scale), 400, 1.35, family);
     let mut ti = text_input()
         .modifier(Modifier::new().fill_max_width())
         .initial_text(value)
@@ -55,6 +90,7 @@ pub fn clean_input(
     let _ = ti;
 }
 
+#[allow(clippy::too_many_arguments)]
 #[tessera]
 pub fn bare_input(
     value: String,
@@ -66,13 +102,51 @@ pub fn bare_input(
     p: Palette,
     scale: f32,
     on_change: Option<CallbackWith<String, String>>,
+    sync_key: Option<String>,
+    sync_rev: Option<u64>,
+    auto_focus: Option<bool>,
+    single_line: Option<bool>,
+    on_submit: Option<Callback>,
+    on_enter_split: Option<CallbackWith<usize, String>>,
 ) {
-    let st = text_style(sp(size_dp, scale), weight, 1.45, family);
+    let sz = sp(size_dp, scale);
+    let lh = Dp(sz.0 * 1.45);
+    let st = text_style(sz, weight, 1.45, family);
+    let key = sync_key.unwrap_or_default();
+    let rev = sync_rev.unwrap_or(0);
+    let is_single = single_line.unwrap_or(false);
+
+    let prev_text = remember(|| value.clone());
+    let controller = if !key.is_empty() {
+        let init_text = value.clone();
+        let c = remember_with_key(key.clone(), move || {
+            let mut ctrl = TextInputController::new(sz, Some(lh));
+            ctrl.set_text(&init_text);
+            ctrl
+        });
+        let last_key = remember(|| key.clone());
+        let last_rev = remember(|| rev);
+        if last_key.with(|k| k != &key) || last_rev.get() != rev {
+            c.with_mut(|ctrl| ctrl.set_text(&value));
+            prev_text.set(value.clone());
+            last_key.set(key.clone());
+            last_rev.set(rev);
+        }
+        let want_focus = auto_focus.unwrap_or(false);
+        let prev_want_focus = remember(|| false);
+        if want_focus && !prev_want_focus.get() {
+            c.with(|ctrl| ctrl.request_focus());
+        }
+        prev_want_focus.set(want_focus);
+        Some(c)
+    } else {
+        None
+    };
+
     let mut ti = text_input()
         .modifier(Modifier::new().fill_max_width())
-        .initial_text(value)
         .read_only(read_only)
-        .single_line(false)
+        .single_line(is_single)
         .show_scrollbar(false)
         .background_color(Color::TRANSPARENT)
         .focus_background_color(Color::TRANSPARENT)
@@ -86,8 +160,29 @@ pub fn bare_input(
         .selection_color(p.accent_soft)
         .style(st)
         .accessibility_label(placeholder);
+
+    if let Some(c) = controller {
+        ti = ti.controller(c);
+    } else {
+        ti = ti.initial_text(value);
+    }
+    if let Some(sub) = on_submit {
+        ti = ti.on_submit(move || sub.call());
+    }
     if let Some(cb) = on_change {
-        ti = ti.on_change(move |v: String| cb.call(v));
+        ti = ti.on_change(move |v: String| {
+            if let Some(split_cb) = on_enter_split {
+                let prev = prev_text.get();
+                if let Some(pos) = find_inserted_newline(&prev, &v) {
+                    let out = split_cb.call(pos);
+                    prev_text.set(out.clone());
+                    return out;
+                }
+            }
+            let out = cb.call(v);
+            prev_text.set(out.clone());
+            out
+        });
     }
     let _ = ti;
 }

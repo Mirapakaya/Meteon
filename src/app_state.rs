@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -7,21 +7,23 @@ use meteon_core::{
     PageMeta, PageSnapshot, Route, SettingsTab, ThemeMode,
     assistant::{
         AiProvider, AssistantMessage, AssistantState, ProviderConfig, build_consent_preview,
-        can_share_page_with_ai,
+        can_share_page_with_ai, load_provider_secrets, save_provider_secrets,
     },
     canvas::CanvasDoc,
     clock::{now_unix, parse_iso_date, today_iso, unix_to_ymd},
-    database::{DatabaseDef, DatabaseRow, PropValue, sample_travel_database},
-    editor::{Block, BlockDoc, BlockKind, EditorHistory},
+    commands::{self, HistoryEntry, PageHistory},
+    database::{DatabaseDef, PropValue, sample_travel_database},
+    editor::{Block, BlockDoc, BlockKind},
     flashcards::{Flashcard, ReviewRating},
     markdown::serialize_blocks_markdown,
     migration::{DiscoveredVault, discover_legacy_vaults, migrate_vault_safe},
     mindmap::MindMapDoc,
+    portability::export_page_html,
     repository::{
-        VaultRegistry, WorkspaceSnapshot, load_registry, load_workspace, save_registry,
+        VaultRegistry, WorkspaceSnapshot, load_registry, load_workspace_checked, save_registry,
         save_workspace,
     },
-    storage::{atomic_write_bytes, build_backup},
+    storage::{atomic_write_bytes, build_backup, safe_filename},
     tasks::{CalendarViewMode, Priority, Recurrence, TaskItem},
     templates::{BuiltinTemplate, CustomTemplate, TemplateCategory, builtin_templates},
 };
@@ -44,7 +46,7 @@ pub struct AppState {
     pub toast: Option<String>,
     pub pages: Vec<PageMeta>,
     pub docs: BTreeMap<PageId, BlockDoc>,
-    pub histories: BTreeMap<PageId, EditorHistory>,
+    pub histories: BTreeMap<PageId, PageHistory>,
     pub snapshots: BTreeMap<PageId, Vec<PageSnapshot>>,
     pub databases: Vec<DatabaseDef>,
     pub tasks: Vec<TaskItem>,
@@ -133,6 +135,18 @@ pub struct AppState {
     pub local_chats: Vec<String>,
     pub assistant_persona_name: String,
     pub expanded_tree_ids: Vec<String>,
+    pub save_worker: Arc<crate::save_worker::SaveWorker>,
+    pub block_revisions: BTreeMap<String, u64>,
+    pub title_revisions: BTreeMap<PageId, u64>,
+    pub focused_block_id: Option<String>,
+    pub pending_focus_block_id: Option<String>,
+    pub pending_focus_title: bool,
+    pub last_save_error: Option<String>,
+    pub corrupt_warning: Option<String>,
+    pub read_only_corrupt: bool,
+    pub move_search_query: String,
+    pub confirm_delete_forever: Option<PageId>,
+    pub confirm_empty_trash: bool,
 }
 
 #[allow(dead_code)]
@@ -146,15 +160,32 @@ impl AppState {
             .clone()
             .filter(|p| p.is_dir())
             .unwrap_or_else(crate::platform::android::default_vault_dir);
+        let mut last_save_error = None;
         if registry.active_vault.is_none() {
             registry.active_vault = Some(vault_dir.clone());
             if !registry.recent_vaults.contains(&vault_dir) {
                 registry.recent_vaults.push(vault_dir.clone());
             }
-            let _ = save_registry(&config_dir, &registry);
+            if let Err(e) = save_registry(&config_dir, &registry) {
+                last_save_error = Some(format!("Could not save vault registry: {e}"));
+            }
         }
 
-        let (snap, docs, existed) = load_workspace(&vault_dir);
+        let outcome = load_workspace_checked(&vault_dir);
+        let mut snap = outcome.snapshot;
+        let docs = outcome.docs;
+        let existed = outcome.existed;
+        let corrupt_warning = outcome.warning;
+        let read_only_corrupt = outcome.read_only_corrupt;
+
+        // Rehydrate API keys from app-private storage outside the vault
+        let secrets = load_provider_secrets(&config_dir);
+        for (pid, key) in secrets {
+            if let Some(cfg) = snap.assistant.provider_configs.get_mut(&pid) {
+                cfg.api_key = key;
+            }
+        }
+
         let discovered_vaults =
             discover_legacy_vaults(&crate::platform::android::legacy_vault_candidates());
         let today = today_iso();
@@ -165,11 +196,23 @@ impl AppState {
 
         let mut histories = BTreeMap::new();
         for p in &snap.pages {
-            histories.insert(p.id.clone(), EditorHistory::new(64));
+            histories.insert(p.id.clone(), PageHistory::new(64));
         }
 
         let is_first_launch_empty =
             !existed && snap.pages.is_empty() && snap.databases.is_empty() && snap.tasks.is_empty();
+        let start_onboarding =
+            is_first_launch_empty && !snap.onboarding_complete && !read_only_corrupt;
+        let expanded_tree_ids = snap.expanded_tree_ids.clone();
+        let local_chats = snap.local_chats.clone();
+        let assistant_persona_name = if snap.assistant_persona_name.trim().is_empty() {
+            "Assistant".into()
+        } else {
+            snap.assistant_persona_name.clone()
+        };
+        let onboarding_complete = snap.onboarding_complete || !start_onboarding;
+        let onboarding_step = if start_onboarding { 1 } else { 0 };
+        let save_worker = Arc::new(crate::save_worker::SaveWorker::spawn());
 
         let mut state = Self {
             config_dir,
@@ -219,7 +262,7 @@ impl AppState {
             preview_template_id: None,
             db_query: String::new(),
             db_new_row_title: String::new(),
-            db_form_status: "Planned".into(),
+            db_form_status: String::new(),
             selected_db_row: None,
             journal_date: today,
             journal_query: String::new(),
@@ -237,8 +280,8 @@ impl AppState {
             vault_new_name: String::new(),
             status_message: "Saved locally".into(),
             is_first_launch_empty,
-            onboarding_complete: true,
-            onboarding_step: 0,
+            onboarding_complete,
+            onboarding_step,
             onboarding_name_error: false,
             onboarding_use_case: 1,
             preparing_overlay: false,
@@ -272,9 +315,21 @@ impl AppState {
             inbox_filter: 0,
             inbox_filter_open: false,
             chats_sheet_open: false,
-            local_chats: Vec::new(),
-            assistant_persona_name: "Assistant".into(),
-            expanded_tree_ids: Vec::new(),
+            local_chats,
+            assistant_persona_name,
+            expanded_tree_ids,
+            save_worker,
+            block_revisions: BTreeMap::new(),
+            title_revisions: BTreeMap::new(),
+            focused_block_id: None,
+            pending_focus_block_id: None,
+            pending_focus_title: false,
+            last_save_error,
+            corrupt_warning,
+            read_only_corrupt,
+            move_search_query: String::new(),
+            confirm_delete_forever: None,
+            confirm_empty_trash: false,
         };
         if state.mindmaps.is_empty() {
             state
@@ -282,8 +337,10 @@ impl AppState {
                 .push(MindMapDoc::new("mm-default".into(), "Ideas".into()));
         }
         #[cfg(debug_assertions)]
-        if state.pages.is_empty() {
+        if state.pages.is_empty() && state.vault_dir.join(".meteon").join("seed-debug").is_file() {
             state.seed_debug_vault();
+            state.onboarding_complete = true;
+            state.onboarding_step = 0;
         }
         state
     }
@@ -327,10 +384,8 @@ impl AppState {
         };
         self.pages.push(page);
         self.docs.insert(p_id.clone(), doc.clone());
-        self.histories.insert(p_id.clone(), EditorHistory::new(64));
-        if self.databases.is_empty() {
-            self.databases.push(sample_travel_database(now));
-        }
+        self.histories.insert(p_id.clone(), PageHistory::new(64));
+        // No fake sample travel database injected into real vaults (Bug 11).
         if self.tasks.is_empty() {
             self.tasks.push(TaskItem {
                 id: Uuid::new_v4().to_string(),
@@ -354,32 +409,39 @@ impl AppState {
     }
 
     pub fn snapshot(&self) -> WorkspaceSnapshot {
-        WorkspaceSnapshot {
-            version: 1,
-            prefs: self.prefs.clone(),
-            pages: self.pages.clone(),
-            databases: self.databases.clone(),
-            tasks: self.tasks.clone(),
-            notifications: self.notifications.clone(),
-            canvas_doc: self.canvas_doc.clone(),
-            mindmaps: self.mindmaps.clone(),
-            flashcards: self.flashcards.clone(),
-            custom_templates: self.custom_templates.clone(),
-            snapshots: self.snapshots.clone(),
-            assistant: self.assistant.clone(),
-        }
+        self.build_snapshot()
     }
 
     pub fn persist_workspace(&mut self) {
-        let snap = self.snapshot();
-        match save_workspace(&self.vault_dir, &snap, &self.docs) {
-            Ok(()) => self.status_message = "Saved locally".into(),
-            Err(e) => self.status_message = format!("Save error: {e}"),
+        if self.read_only_corrupt {
+            return;
         }
+        self.save_worker.schedule(crate::save_worker::PendingBatch {
+            vault_dir: self.vault_dir.clone(),
+            snapshot: self.build_snapshot(),
+            docs: self.docs.clone(),
+            dirty_pages: self.pages.iter().map(|p| p.id.clone()).collect(),
+            deleted_files: BTreeSet::new(),
+            write_meta: true,
+        });
+    }
+
+    pub fn persist_meta(&mut self) {
+        if self.read_only_corrupt {
+            return;
+        }
+        self.save_worker.schedule(crate::save_worker::PendingBatch {
+            vault_dir: self.vault_dir.clone(),
+            snapshot: self.build_snapshot(),
+            docs: BTreeMap::new(),
+            dirty_pages: BTreeSet::new(),
+            deleted_files: BTreeSet::new(),
+            write_meta: true,
+        });
     }
 
     pub fn persist_prefs(&mut self) {
-        self.persist_workspace();
+        self.persist_meta();
     }
 
     pub fn navigate(&mut self, next: Route) {
@@ -462,6 +524,7 @@ impl AppState {
             return true;
         }
         if let Some(prev) = self.nav_stack.pop() {
+            self.flush_saves();
             self.route = prev;
             return true;
         }
@@ -480,16 +543,7 @@ impl AppState {
         } else {
             title.trim().to_string()
         };
-        let safe_file = safe_title
-            .chars()
-            .map(|c| {
-                if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect::<String>();
+        let safe_file = commands::unique_page_filename(&self.pages, &id, &safe_title);
         let page = PageMeta {
             id: id.clone(),
             parent_id: None,
@@ -509,14 +563,16 @@ impl AppState {
             updated_at: now,
             last_opened_at: Some(now),
             extra_frontmatter: BTreeMap::new(),
-            file_path: Some(format!("{safe_file}-{}.md", &id[..8.min(id.len())])),
+            file_path: Some(safe_file),
             comments: Vec::new(),
         };
         self.pages.push(page);
         self.docs.insert(id.clone(), doc.clone());
-        self.histories.insert(id.clone(), EditorHistory::new(64));
+        self.histories.insert(id.clone(), PageHistory::new(64));
         self.is_first_launch_empty = false;
         self.persist_workspace();
+        self.pending_focus_title = true;
+        self.focused_block_id = doc.blocks.first().map(|b| b.id.clone());
         self.navigate(Route::Page(id.clone()));
         self.toast = Some("Page created".into());
         id
@@ -542,7 +598,13 @@ impl AppState {
                 Block::new(BlockKind::Paragraph, ""),
             ],
         };
-        self.create_page(&today, Some("📅"), doc)
+        let id = self.create_page(&today, Some("📅"), doc);
+        if let Some(p) = self.pages.iter_mut().find(|p| p.id == id) {
+            p.daily_date = Some(today);
+            p.kind = PageKind::Journal;
+        }
+        self.persist_page(&id);
+        id
     }
 
     pub fn save_quick_capture(&mut self) {
@@ -591,6 +653,10 @@ impl AppState {
     }
 
     pub fn restore_page_snapshot(&mut self, page_id: &str, snap_id: &str) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
         // Save current version first so restoring never destroys the replaced version.
         self.save_page_snapshot(page_id);
         let Some(snaps) = self.snapshots.get(page_id) else {
@@ -605,15 +671,106 @@ impl AppState {
         }
         let restored = meteon_core::markdown::parse_markdown_blocks(&target.markdown);
         self.docs.insert(page_id.to_string(), restored);
-        self.persist_workspace();
+        self.bump_all_block_revs(page_id);
+        self.persist_page(page_id);
         self.toast = Some("Revision restored (previous version preserved)".into());
     }
 
+    pub fn build_snapshot(&self) -> WorkspaceSnapshot {
+        WorkspaceSnapshot {
+            version: 2,
+            prefs: self.prefs.clone(),
+            pages: self.pages.clone(),
+            databases: self.databases.clone(),
+            tasks: self.tasks.clone(),
+            notifications: self.notifications.clone(),
+            canvas_doc: self.canvas_doc.clone(),
+            mindmaps: self.mindmaps.clone(),
+            flashcards: self.flashcards.clone(),
+            custom_templates: self.custom_templates.clone(),
+            snapshots: self.snapshots.clone(),
+            assistant: self.assistant.clone(),
+            expanded_tree_ids: self.expanded_tree_ids.clone(),
+            onboarding_complete: self.onboarding_complete,
+            local_chats: self.local_chats.clone(),
+            assistant_persona_name: self.assistant_persona_name.clone(),
+        }
+    }
+
     pub fn persist_page(&mut self, page_id: &str) {
+        if self.read_only_corrupt {
+            return;
+        }
         if let Some(p) = self.pages.iter_mut().find(|p| p.id == page_id) {
             p.updated_at = now_unix();
         }
-        self.persist_workspace();
+        let mut docs = BTreeMap::new();
+        if let Some(doc) = self.docs.get(page_id) {
+            docs.insert(page_id.to_string(), doc.clone());
+        }
+        let mut dirty_pages = BTreeSet::new();
+        dirty_pages.insert(page_id.to_string());
+        self.save_worker.schedule(crate::save_worker::PendingBatch {
+            vault_dir: self.vault_dir.clone(),
+            snapshot: self.build_snapshot(),
+            docs,
+            dirty_pages,
+            deleted_files: BTreeSet::new(),
+            write_meta: true,
+        });
+    }
+
+    pub fn poll_save_errors(&mut self) {
+        if let Some(err) = self.save_worker.take_last_error() {
+            self.last_save_error = Some(err);
+        }
+    }
+
+    pub fn flush_saves(&mut self) {
+        if self.read_only_corrupt {
+            return;
+        }
+        if let Err(e) = self.save_worker.flush() {
+            self.last_save_error = Some(e);
+        }
+    }
+
+    pub fn retry_save(&mut self) {
+        if self.read_only_corrupt {
+            // Re-check disk in case the user restored workspace.json
+            let outcome = load_workspace_checked(&self.vault_dir);
+            if !outcome.read_only_corrupt {
+                self.read_only_corrupt = false;
+                self.corrupt_warning = outcome.warning;
+                self.toast = Some("Vault recovered".into());
+            } else {
+                self.corrupt_warning = outcome.warning;
+            }
+            return;
+        }
+        self.last_save_error = None;
+        let res = save_workspace(&self.vault_dir, &self.build_snapshot(), &self.docs);
+        match res {
+            Ok(()) => self.toast = Some("Saved".into()),
+            Err(e) => self.last_save_error = Some(format!("Save failed: {e}")),
+        }
+    }
+
+    pub fn export_page_html_to_disk(&mut self, page_id: &str) {
+        let Some(page) = self.pages.iter().find(|p| p.id == page_id) else {
+            return;
+        };
+        let Some(doc) = self.docs.get(page_id) else {
+            return;
+        };
+        let md = serialize_blocks_markdown(doc);
+        let html = export_page_html(page.display_title(), &md);
+        let name = format!("{}.html", safe_filename(page.display_title()));
+        let target = self.vault_dir.join(".meteon").join("exports").join(&name);
+        match atomic_write_bytes(&target, html.as_bytes()) {
+            Ok(()) => self.toast = Some(format!("Exported {name}")),
+            Err(e) => self.last_save_error = Some(format!("HTML export failed: {e}")),
+        }
     }
 
     pub fn add_comment(&mut self, page_id: &str, body: &str) {
@@ -700,16 +857,26 @@ impl AppState {
         if !target.is_dir() {
             return;
         }
+        self.flush_saves();
         self.registry.active_vault = Some(target.clone());
         if !self.registry.recent_vaults.contains(&target) {
             self.registry.recent_vaults.push(target.clone());
         }
-        let _ = save_registry(&self.config_dir, &self.registry);
-        let (snap, docs, _) = load_workspace(&target);
+        if let Err(e) = save_registry(&self.config_dir, &self.registry) {
+            self.last_save_error = Some(format!("Could not save vault registry: {e}"));
+        }
+        let outcome = load_workspace_checked(&target);
+        let mut snap = outcome.snapshot;
+        let secrets = load_provider_secrets(&self.config_dir);
+        for (pid, key) in secrets {
+            if let Some(cfg) = snap.assistant.provider_configs.get_mut(&pid) {
+                cfg.api_key = key;
+            }
+        }
         self.vault_dir = target;
         self.prefs = snap.prefs;
         self.pages = snap.pages;
-        self.docs = docs;
+        self.docs = outcome.docs;
         self.databases = snap.databases;
         self.tasks = snap.tasks;
         self.notifications = snap.notifications;
@@ -719,9 +886,48 @@ impl AppState {
         self.custom_templates = snap.custom_templates;
         self.snapshots = snap.snapshots;
         self.assistant = snap.assistant;
+        self.expanded_tree_ids = snap.expanded_tree_ids;
+        self.local_chats = snap.local_chats;
+        if !snap.assistant_persona_name.trim().is_empty() {
+            self.assistant_persona_name = snap.assistant_persona_name;
+        }
+        self.onboarding_complete = snap.onboarding_complete || !self.pages.is_empty();
+        self.onboarding_step =
+            if !outcome.existed && !self.onboarding_complete && !outcome.read_only_corrupt {
+                1
+            } else {
+                0
+            };
+        self.corrupt_warning = outcome.warning;
+        self.read_only_corrupt = outcome.read_only_corrupt;
+        // Reset navigation & selection state completely (Bug 18)
+        self.route = Route::Home;
+        self.nav_stack.clear();
+        self.selected_db_row = None;
+        self.focused_block_index = None;
+        self.focused_block_id = None;
+        self.pending_focus_block_id = None;
+        self.pending_focus_title = false;
+        self.block_revisions.clear();
+        self.title_revisions.clear();
+        self.search_query.clear();
+        self.db_query.clear();
+        self.move_search_query.clear();
+        self.confirm_delete_forever = None;
+        self.confirm_empty_trash = false;
+        self.new_menu_open = false;
+        self.workspace_menu_open = false;
+        self.workspaces_sheet_open = false;
+        self.page_actions_open = false;
+        self.block_menu_open = false;
+        self.move_sheet_open = false;
+        self.export_sheet_open = false;
+        self.history_sheet_open = false;
+        self.comments_sheet_open = false;
+        self.assistant_open = false;
         self.histories.clear();
         for p in &self.pages {
-            self.histories.insert(p.id.clone(), EditorHistory::new(64));
+            self.histories.insert(p.id.clone(), PageHistory::new(64));
         }
         self.toast = Some("Switched local vault".into());
     }
@@ -759,24 +965,17 @@ impl AppState {
     pub fn add_database_row(&mut self, db_idx: usize, title: &str, status: &str) {
         let now = now_unix();
         if let Some(db) = self.databases.get_mut(db_idx) {
-            let row = DatabaseRow {
-                id: Uuid::new_v4().to_string(),
-                title: if title.trim().is_empty() {
-                    "New item".into()
-                } else {
-                    title.trim().into()
-                },
-                values: BTreeMap::from([
-                    ("status".into(), PropValue::Text(status.to_string())),
-                    ("date".into(), PropValue::Text(today_iso())),
-                ]),
-                parent_row_id: None,
-                created_at: now,
-                updated_at: now,
-            };
-            db.rows.push(row);
+            let mut values = BTreeMap::new();
+            if !status.trim().is_empty() {
+                values.insert("status".into(), PropValue::Text(status.trim().to_string()));
+            }
+            if title.trim().is_empty() {
+                self.toast = Some("Row title cannot be empty".into());
+                return;
+            }
+            commands::add_database_row(db, title.trim(), values, now);
             self.db_new_row_title.clear();
-            self.persist_workspace();
+            self.persist_meta();
             self.toast = Some("Added row".into());
         }
     }
@@ -785,7 +984,7 @@ impl AppState {
         if let Some(db) = self.databases.first() {
             return db.id.clone();
         }
-        let db = sample_travel_database(now_unix());
+        let db = commands::new_empty_database("Database", "🗄️", now_unix());
         let id = db.id.clone();
         self.databases.push(db);
         self.persist_workspace();
@@ -895,9 +1094,18 @@ impl AppState {
             model: self.ai_model_draft.trim().to_string(),
             base_url: p.default_base_url().to_string(),
         };
-        self.assistant.set_config(p, cfg);
+        self.assistant.set_config(p, cfg.clone());
         self.assistant.model = self.ai_model_draft.trim().to_string();
-        self.persist_workspace();
+        let mut secrets = load_provider_secrets(&self.config_dir);
+        if cfg.api_key.is_empty() {
+            secrets.remove(p.id());
+        } else {
+            secrets.insert(p.id().to_string(), cfg.api_key);
+        }
+        if let Err(e) = save_provider_secrets(&self.config_dir, &secrets) {
+            self.last_save_error = Some(format!("Could not save provider key: {e}"));
+        }
+        self.persist_meta();
         self.toast = Some(format!("Saved {} config locally", p.label()));
     }
 
@@ -1024,35 +1232,110 @@ impl AppState {
             .collect()
     }
 
-    pub fn push_editor_history(&mut self, page_id: &str) {
+    fn bump_block_rev(&mut self, block_id: &str) {
+        let entry = self
+            .block_revisions
+            .entry(block_id.to_string())
+            .or_insert(0);
+        *entry += 1;
+    }
+
+    fn bump_all_block_revs(&mut self, page_id: &str) {
+        if let Some(doc) = self.docs.get(page_id) {
+            let ids: Vec<String> = doc.blocks.iter().map(|b| b.id.clone()).collect();
+            for id in ids {
+                self.bump_block_rev(&id);
+            }
+        }
+        let te = self.title_revisions.entry(page_id.to_string()).or_insert(0);
+        *te += 1;
+    }
+
+    fn record_page_history(&mut self, page_id: &str, coalesce_typing: bool) {
+        let title = self
+            .pages
+            .iter()
+            .find(|p| p.id == page_id)
+            .map(|p| p.title.clone())
+            .unwrap_or_default();
         if let Some(doc) = self.docs.get(page_id).cloned() {
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
             self.histories
                 .entry(page_id.to_string())
-                .or_insert_with(|| EditorHistory::new(64))
-                .push(doc);
+                .or_insert_with(|| PageHistory::new(64))
+                .record_edit(title, doc, now_ms, coalesce_typing);
         }
     }
 
+    pub fn push_editor_history(&mut self, page_id: &str) {
+        self.record_page_history(page_id, false);
+    }
+
+    pub fn can_undo_page(&self, page_id: &str) -> bool {
+        self.histories.get(page_id).is_some_and(|h| h.can_undo())
+    }
+
+    pub fn can_redo_page(&self, page_id: &str) -> bool {
+        self.histories.get(page_id).is_some_and(|h| h.can_redo())
+    }
+
     pub fn undo_page(&mut self, page_id: &str) {
-        let Some(cur) = self.docs.get(page_id).cloned() else {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        let Some(cur_doc) = self.docs.get(page_id).cloned() else {
             return;
         };
+        let cur_title = self
+            .pages
+            .iter()
+            .find(|p| p.id == page_id)
+            .map(|p| p.title.clone())
+            .unwrap_or_default();
         if let Some(hist) = self.histories.get_mut(page_id)
-            && let Some(prev) = hist.undo(cur)
+            && let Some(prev) = hist.undo(HistoryEntry {
+                title: cur_title,
+                doc: cur_doc,
+            })
         {
-            self.docs.insert(page_id.to_string(), prev);
+            if let Some(p) = self.pages.iter_mut().find(|p| p.id == page_id) {
+                p.title = prev.title;
+            }
+            self.docs.insert(page_id.to_string(), prev.doc);
+            self.bump_all_block_revs(page_id);
             self.persist_page(page_id);
         }
     }
 
     pub fn redo_page(&mut self, page_id: &str) {
-        let Some(cur) = self.docs.get(page_id).cloned() else {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        let Some(cur_doc) = self.docs.get(page_id).cloned() else {
             return;
         };
+        let cur_title = self
+            .pages
+            .iter()
+            .find(|p| p.id == page_id)
+            .map(|p| p.title.clone())
+            .unwrap_or_default();
         if let Some(hist) = self.histories.get_mut(page_id)
-            && let Some(next) = hist.redo(cur)
+            && let Some(next) = hist.redo(HistoryEntry {
+                title: cur_title,
+                doc: cur_doc,
+            })
         {
-            self.docs.insert(page_id.to_string(), next);
+            if let Some(p) = self.pages.iter_mut().find(|p| p.id == page_id) {
+                p.title = next.title;
+            }
+            self.docs.insert(page_id.to_string(), next.doc);
+            self.bump_all_block_revs(page_id);
             self.persist_page(page_id);
         }
     }
@@ -1068,89 +1351,461 @@ impl AppState {
         } else {
             self.expanded_tree_ids.push(id.to_string());
         }
+        self.persist_meta();
     }
 
     pub fn start_new_chat(&mut self) {
         let title = format!("Chat {}", self.local_chats.len() + 1);
         self.local_chats.push(title);
+        self.persist_meta();
         self.chats_sheet_open = false;
         self.assistant_open = true;
     }
 
     pub fn duplicate_page(&mut self, page_id: &str) {
-        let Some(orig) = self.pages.iter().find(|p| p.id == page_id).cloned() else {
-            return;
-        };
-        let doc = self
-            .docs
-            .get(page_id)
-            .cloned()
-            .unwrap_or_else(BlockDoc::with_empty_paragraph);
-        let title = format!("{} (copy)", orig.display_title());
-        self.create_page(&title, orig.icon.as_deref(), doc);
+        match commands::duplicate_page(
+            &mut self.pages,
+            &mut self.docs,
+            &mut self.databases,
+            page_id,
+            now_unix(),
+        ) {
+            Ok(new_id) => {
+                self.histories.insert(new_id.clone(), PageHistory::new(64));
+                self.persist_page(&new_id);
+                self.navigate(Route::Page(new_id));
+                self.toast = Some("Page duplicated".into());
+            }
+            Err(e) => self.toast = Some(e.0),
+        }
     }
 
-    pub fn insert_block(&mut self, page_id: &str, block: Block) {
-        self.push_editor_history(page_id);
-        let doc = self.docs.entry(page_id.to_string()).or_default();
-        let idx = self
-            .focused_block_index
-            .map(|i| (i + 1).min(doc.blocks.len()))
-            .unwrap_or(doc.blocks.len());
-        doc.blocks.insert(idx, block);
-        self.focused_block_index = Some(idx);
+    pub fn move_page_cmd(&mut self, page_id: &str, new_parent_id: Option<&str>) {
+        match commands::move_page(&mut self.pages, page_id, new_parent_id) {
+            Ok(()) => {
+                self.persist_meta();
+                self.move_sheet_open = false;
+                self.move_search_query.clear();
+                self.toast = Some("Page moved".into());
+            }
+            Err(e) => self.toast = Some(e.0),
+        }
+    }
+
+    pub fn trash_page_cmd(&mut self, page_id: &str) {
+        match commands::trash_page_subtree(&mut self.pages, page_id, now_unix()) {
+            Ok(ids) => {
+                self.persist_meta();
+                self.flush_saves();
+                self.page_actions_open = false;
+                self.toast = Some(if ids.len() > 1 {
+                    format!("Moved {} pages to Trash", ids.len())
+                } else {
+                    "Moved to Trash".into()
+                });
+                self.go_back();
+            }
+            Err(e) => self.toast = Some(e.0),
+        }
+    }
+
+    pub fn restore_page_cmd(&mut self, page_id: &str) {
+        match commands::restore_page_subtree(&mut self.pages, page_id) {
+            Ok(ids) => {
+                for id in &ids {
+                    self.persist_page(id);
+                }
+                self.flush_saves();
+                self.toast = Some("Restored from Trash".into());
+            }
+            Err(e) => self.toast = Some(e.0),
+        }
+    }
+
+    pub fn delete_page_forever_cmd(&mut self, page_id: &str) {
+        match commands::delete_page_forever(
+            &self.vault_dir,
+            &mut self.pages,
+            &mut self.docs,
+            &mut self.snapshots,
+            &mut self.databases,
+            page_id,
+        ) {
+            Ok(_) => {
+                self.confirm_delete_forever = None;
+                self.histories.remove(page_id);
+                self.persist_meta();
+                self.flush_saves();
+                self.toast = Some("Deleted permanently".into());
+            }
+            Err(e) => self.last_save_error = Some(e.0),
+        }
+    }
+
+    pub fn empty_trash_cmd(&mut self) {
+        match commands::empty_trash(
+            &self.vault_dir,
+            &mut self.pages,
+            &mut self.docs,
+            &mut self.snapshots,
+            &mut self.databases,
+        ) {
+            Ok(n) => {
+                self.confirm_empty_trash = false;
+                self.persist_meta();
+                self.flush_saves();
+                self.toast = Some(format!("Emptied Trash ({n} deleted)"));
+            }
+            Err(e) => self.last_save_error = Some(e.0),
+        }
+    }
+
+    pub fn set_page_locked_cmd(&mut self, page_id: &str, locked: bool) {
+        match commands::set_page_locked(&mut self.pages, page_id, locked, now_unix()) {
+            Ok(()) => self.persist_meta(),
+            Err(e) => self.toast = Some(e.0),
+        }
+    }
+
+    pub fn set_page_icon_cmd(&mut self, page_id: &str, icon: Option<String>) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        if let Some(m) = self.pages.iter_mut().find(|x| x.id == page_id) {
+            m.icon = icon;
+        }
         self.persist_page(page_id);
     }
 
-    pub fn update_block_text(&mut self, page_id: &str, idx: usize, val: String) {
-        if let Some(doc) = self.docs.get_mut(page_id)
-            && let Some(blk) = doc.blocks.get_mut(idx)
+    pub fn set_page_cover_cmd(&mut self, page_id: &str, cover: Option<String>) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        if let Some(m) = self.pages.iter_mut().find(|x| x.id == page_id) {
+            m.cover = cover;
+        }
+        self.persist_page(page_id);
+    }
+
+    pub fn toggle_page_favorite_cmd(&mut self, page_id: &str) {
+        if let Some(m) = self.pages.iter_mut().find(|x| x.id == page_id) {
+            m.favorite = !m.favorite;
+        }
+        self.persist_meta();
+    }
+
+    pub fn rename_page_cmd(&mut self, page_id: &str, new_title: String) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, true);
+        if let Err(e) = commands::rename_page(&mut self.pages, page_id, &new_title, now_unix()) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.persist_page(page_id);
+    }
+
+    pub fn focus_first_block(&mut self, page_id: &str) {
+        if let Some(first_id) = self
+            .docs
+            .get(page_id)
+            .and_then(|d| d.blocks.first())
+            .map(|b| b.id.clone())
         {
-            blk.text = val;
+            self.focused_block_id = Some(first_id.clone());
+            self.pending_focus_block_id = Some(first_id);
+            self.focused_block_index = Some(0);
+        }
+    }
+
+    pub fn insert_block(&mut self, page_id: &str, block: Block) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        let doc = self.docs.entry(page_id.to_string()).or_default();
+        let insert_idx = self
+            .focused_block_id
+            .as_deref()
+            .and_then(|fid| doc.blocks.iter().position(|b| b.id == fid))
+            .or(self.focused_block_index)
+            .map(|i| (i + 1).min(doc.blocks.len()))
+            .unwrap_or(doc.blocks.len());
+        let new_id = block.id.clone();
+        doc.blocks.insert(insert_idx, block);
+        self.focused_block_index = Some(insert_idx);
+        self.focused_block_id = Some(new_id.clone());
+        self.pending_focus_block_id = Some(new_id);
+        self.persist_page(page_id);
+    }
+
+    pub fn update_block_text_by_id(&mut self, page_id: &str, block_id: &str, val: String) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, true);
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && let Some(pos) = doc.blocks.iter().position(|b| b.id == block_id)
+        {
+            doc.blocks[pos].text = val;
+            self.focused_block_index = Some(pos);
+            self.focused_block_id = Some(block_id.to_string());
             self.persist_page(page_id);
         }
     }
 
-    pub fn toggle_todo_block(&mut self, page_id: &str, idx: usize) {
+    pub fn split_block_by_id(
+        &mut self,
+        page_id: &str,
+        block_id: &str,
+        split_byte: usize,
+    ) -> String {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return self
+                .docs
+                .get(page_id)
+                .and_then(|d| d.blocks.iter().find(|b| b.id == block_id))
+                .map(|b| b.text.clone())
+                .unwrap_or_default();
+        }
+        self.record_page_history(page_id, false);
+        let mut left_text = String::new();
+        let outcome = if let Some(doc) = self.docs.get_mut(page_id) {
+            let res = commands::split_block_at(doc, block_id, split_byte);
+            left_text = doc
+                .blocks
+                .iter()
+                .find(|b| b.id == block_id)
+                .map(|b| b.text.clone())
+                .unwrap_or_default();
+            res
+        } else {
+            return left_text;
+        };
+        if let Ok(out) = outcome {
+            for id in &out.changed_block_ids {
+                self.bump_block_rev(id);
+            }
+            self.focused_block_id = Some(out.focus_block_id.clone());
+            self.pending_focus_block_id = Some(out.focus_block_id);
+            self.persist_page(page_id);
+        }
+        left_text
+    }
+
+    pub fn backspace_block_by_id(&mut self, page_id: &str, block_id: &str) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        let outcome = if let Some(doc) = self.docs.get_mut(page_id) {
+            commands::backspace_at_start(doc, block_id)
+        } else {
+            return;
+        };
+        if let Ok(out) = outcome {
+            for id in &out.changed_block_ids {
+                self.bump_block_rev(id);
+            }
+            self.focused_block_id = Some(out.focus_block_id.clone());
+            self.pending_focus_block_id = Some(out.focus_block_id);
+            self.persist_page(page_id);
+        }
+    }
+
+    pub fn delete_block_by_id(&mut self, page_id: &str, block_id: &str) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        let outcome = if let Some(doc) = self.docs.get_mut(page_id) {
+            commands::delete_block(doc, block_id)
+        } else {
+            return;
+        };
+        if let Ok(out) = outcome {
+            for id in &out.changed_block_ids {
+                self.bump_block_rev(id);
+            }
+            self.focused_block_id = Some(out.focus_block_id.clone());
+            self.pending_focus_block_id = Some(out.focus_block_id);
+            self.persist_page(page_id);
+        }
+    }
+
+    pub fn toggle_todo_by_id(&mut self, page_id: &str, block_id: &str) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
         if let Some(doc) = self.docs.get_mut(page_id)
-            && let Some(blk) = doc.blocks.get_mut(idx)
+            && let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id)
         {
             blk.checked = !blk.checked;
             self.persist_page(page_id);
         }
     }
 
-    pub fn move_block(&mut self, page_id: &str, idx: usize, delta: isize) {
-        let Some(doc) = self.docs.get_mut(page_id) else {
-            return;
-        };
-        let target = idx as isize + delta;
-        if target < 0 || target as usize >= doc.blocks.len() {
+    pub fn toggle_block_mark_cmd(&mut self, page_id: &str, block_id: &str, marker: &str) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
             return;
         }
-        doc.blocks.swap(idx, target as usize);
-        self.focused_block_index = Some(target as usize);
-        self.persist_page(page_id);
+        self.record_page_history(page_id, false);
+        let updated = if let Some(doc) = self.docs.get_mut(page_id)
+            && let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id)
+        {
+            let trimmed = blk.text.trim();
+            if trimmed.len() >= marker.len() * 2
+                && trimmed.starts_with(marker)
+                && trimmed.ends_with(marker)
+            {
+                blk.text = trimmed[marker.len()..trimmed.len() - marker.len()].to_string();
+            } else {
+                blk.text = format!("{marker}{}{marker}", blk.text);
+            }
+            true
+        } else {
+            false
+        };
+        if updated {
+            self.bump_block_rev(block_id);
+            self.persist_page(page_id);
+        }
+    }
+
+    pub fn toggle_expanded_by_id(&mut self, page_id: &str, block_id: &str) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && let Some(blk) = doc.blocks.iter_mut().find(|b| b.id == block_id)
+        {
+            blk.expanded = !blk.expanded;
+            self.persist_page(page_id);
+        }
+    }
+
+    pub fn move_block_by_id(&mut self, page_id: &str, block_id: &str, delta: isize) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && let Some(idx) = doc.blocks.iter().position(|b| b.id == block_id)
+        {
+            let target = idx as isize + delta;
+            if target >= 0 && (target as usize) < doc.blocks.len() {
+                doc.blocks.swap(idx, target as usize);
+                self.focused_block_index = Some(target as usize);
+                self.focused_block_id = Some(block_id.to_string());
+                self.bump_all_block_revs(page_id);
+                self.persist_page(page_id);
+            }
+        }
+    }
+
+    pub fn indent_block_by_id(&mut self, page_id: &str, block_id: &str, delta: i8) {
+        if let Err(e) = commands::ensure_page_editable(&self.pages, page_id) {
+            self.toast = Some(e.0);
+            return;
+        }
+        self.record_page_history(page_id, false);
+        if let Some(doc) = self.docs.get_mut(page_id)
+            && let Some(idx) = doc.blocks.iter().position(|b| b.id == block_id)
+        {
+            doc.indent(idx, delta);
+            self.persist_page(page_id);
+        }
+    }
+
+    pub fn active_block_id(&self, page_id: &str) -> Option<String> {
+        let doc = self.docs.get(page_id)?;
+        if let Some(fid) = &self.focused_block_id
+            && doc.blocks.iter().any(|b| &b.id == fid)
+        {
+            return Some(fid.clone());
+        }
+        if let Some(i) = self.focused_block_index
+            && let Some(b) = doc.blocks.get(i)
+        {
+            return Some(b.id.clone());
+        }
+        doc.blocks.last().map(|b| b.id.clone())
+    }
+
+    pub fn update_block_text(&mut self, page_id: &str, idx: usize, val: String) {
+        if let Some(id) = self
+            .docs
+            .get(page_id)
+            .and_then(|d| d.blocks.get(idx))
+            .map(|b| b.id.clone())
+        {
+            self.update_block_text_by_id(page_id, &id, val);
+        }
+    }
+
+    pub fn toggle_todo_block(&mut self, page_id: &str, idx: usize) {
+        if let Some(id) = self
+            .docs
+            .get(page_id)
+            .and_then(|d| d.blocks.get(idx))
+            .map(|b| b.id.clone())
+        {
+            self.toggle_todo_by_id(page_id, &id);
+        }
+    }
+
+    pub fn move_block(&mut self, page_id: &str, idx: usize, delta: isize) {
+        if let Some(id) = self
+            .docs
+            .get(page_id)
+            .and_then(|d| d.blocks.get(idx))
+            .map(|b| b.id.clone())
+        {
+            self.move_block_by_id(page_id, &id, delta);
+        }
     }
 
     pub fn add_db_row(&mut self, db_id: &str, title: &str) {
-        let idx = self
-            .databases
-            .iter()
-            .position(|d| d.id == db_id)
-            .unwrap_or(0);
-        if idx < self.databases.len() {
-            self.add_database_row(idx, title, "Planned");
+        if let Some(idx) = self.databases.iter().position(|d| d.id == db_id) {
+            self.add_database_row(idx, title, "");
         }
     }
 
     pub fn set_db_layout(&mut self, db_id: &str, layout: meteon_core::database::DatabaseViewKind) {
         if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
             db.active_view = layout;
-            self.persist_workspace();
+            self.persist_meta();
         }
     }
 
+    pub fn parent_breadcrumb(&self, page_id: &str) -> String {
+        let Some(page) = self.pages.iter().find(|p| p.id == page_id) else {
+            return "Private".into();
+        };
+        if let Some(pid) = &page.parent_id
+            && let Some(parent) = self.pages.iter().find(|p| &p.id == pid)
+        {
+            return parent.display_title().to_string();
+        }
+        "Private".into()
+    }
+
+    #[cfg(debug_assertions)]
     pub fn export_backup_now(&mut self) {
         self.export_backup_to_disk();
     }
@@ -1159,8 +1814,6 @@ impl AppState {
         self.confirm_assistant_local_log();
     }
 
-    /// Rich sample vault for debug emulator builds only (never runs in release builds).
-    #[cfg(debug_assertions)]
     pub fn seed_debug_vault(&mut self) {
         let now = now_unix();
         let today = today_iso();
@@ -1275,7 +1928,7 @@ impl AppState {
             },
         );
         for p in &self.pages {
-            self.histories.insert(p.id.clone(), EditorHistory::new(64));
+            self.histories.insert(p.id.clone(), PageHistory::new(64));
         }
         if self.databases.is_empty() {
             self.databases.push(sample_travel_database(now));

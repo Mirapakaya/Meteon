@@ -165,11 +165,17 @@ pub fn save_page_markdown(
     let safe_rel = validate_relative_path(&rel)?;
     let mut fm = meta.extra_frontmatter.clone();
     fm.insert(
+        "meteon_id".into(),
+        serde_yaml_ng::Value::String(meta.id.clone()),
+    );
+    fm.insert(
         "title".into(),
         serde_yaml_ng::Value::String(meta.title.clone()),
     );
     if let Some(icon) = &meta.icon {
         fm.insert("icon".into(), serde_yaml_ng::Value::String(icon.clone()));
+    } else {
+        fm.remove("icon");
     }
     if !meta.tags.is_empty() {
         fm.insert(
@@ -181,6 +187,8 @@ pub fn save_page_markdown(
                     .collect(),
             ),
         );
+    } else {
+        fm.remove("tags");
     }
     let full = crate::markdown::join_frontmatter(&fm, body_md);
     let target = vault_root.join(safe_rel);

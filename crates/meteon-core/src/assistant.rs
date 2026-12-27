@@ -83,9 +83,40 @@ impl AiProvider {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProviderConfig {
+    /// Never serialize API keys into vault `workspace.json`.
+    /// Keys live in app-private storage outside the vault (Keystore bridge in Phase 8).
+    #[serde(default, skip_serializing)]
     pub api_key: String,
     pub model: String,
     pub base_url: String,
+}
+
+/// Separate app-private secrets map stored outside any vault folder.
+pub fn load_provider_secrets(
+    config_dir: &std::path::Path,
+) -> std::collections::BTreeMap<String, String> {
+    let path = config_dir.join("provider_secrets.json");
+    std::fs::read(&path)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_provider_secrets(
+    config_dir: &std::path::Path,
+    secrets: &std::collections::BTreeMap<String, String>,
+) -> std::io::Result<()> {
+    std::fs::create_dir_all(config_dir)?;
+    let path = config_dir.join("provider_secrets.json");
+    let bytes = serde_json::to_vec_pretty(secrets)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    crate::storage::atomic_write_bytes(&path, &bytes).map_err(std::io::Error::other)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

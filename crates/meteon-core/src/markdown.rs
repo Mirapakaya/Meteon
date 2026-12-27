@@ -1,35 +1,29 @@
-use crate::editor::{Block, BlockDoc, BlockKind};
 use std::collections::BTreeMap;
 
-pub const MANAGED_KEYS: &[&str] = &["title", "icon", "kind", "tags", "tag", "database", "cover"];
+use crate::editor::{Block, BlockDoc, BlockKind};
 
 #[derive(Debug, Clone, Default)]
-pub struct ParsedPageFile {
+pub struct ParsedMarkdown {
     pub frontmatter: BTreeMap<String, serde_yaml_ng::Value>,
     pub body: String,
 }
 
-pub fn split_frontmatter(input: &str) -> ParsedPageFile {
-    let normalized = input.replace("\r\n", "\n");
-    if let Some(rest) = normalized.strip_prefix("---\n") {
-        if let Some(end) = rest.find("\n---\n") {
-            let yaml_str = &rest[..end];
-            let body = rest[end + 5..].to_string();
-            let frontmatter =
-                serde_yaml_ng::from_str::<BTreeMap<String, serde_yaml_ng::Value>>(yaml_str)
-                    .unwrap_or_default();
-            return ParsedPageFile { frontmatter, body };
-        } else if let Some(yaml_str) = rest.strip_suffix("\n---") {
-            let frontmatter =
-                serde_yaml_ng::from_str::<BTreeMap<String, serde_yaml_ng::Value>>(yaml_str)
-                    .unwrap_or_default();
-            return ParsedPageFile {
-                frontmatter,
-                body: String::new(),
+pub fn split_frontmatter(raw: &str) -> ParsedMarkdown {
+    let normalized = raw.replace("\r\n", "\n");
+    if let Some(rest) = normalized.strip_prefix("---\n")
+        && let Some(end_idx) = rest.find("\n---\n")
+    {
+        let yaml_str = &rest[..end_idx];
+        let body = rest[end_idx + 5..].to_string();
+        if let Ok(map) = serde_yaml_ng::from_str::<BTreeMap<String, serde_yaml_ng::Value>>(yaml_str)
+        {
+            return ParsedMarkdown {
+                frontmatter: map,
+                body,
             };
         }
     }
-    ParsedPageFile {
+    ParsedMarkdown {
         frontmatter: BTreeMap::new(),
         body: normalized,
     }
@@ -47,9 +41,15 @@ pub fn join_frontmatter(
     format!("---\n{trimmed}\n---\n{body}")
 }
 
+fn line_indent(line: &str) -> (u8, &str) {
+    let spaces = line.bytes().take_while(|b| *b == b' ').count();
+    let indent = (spaces / 2).min(6) as u8;
+    (indent, line[spaces..].trim_end())
+}
+
 pub fn parse_markdown_blocks(markdown: &str) -> BlockDoc {
     let mut blocks = Vec::new();
-    let mut lines = markdown
+    let lines = markdown
         .replace("\r\n", "\n")
         .lines()
         .map(str::to_string)
@@ -60,7 +60,8 @@ pub fn parse_markdown_blocks(markdown: &str) -> BlockDoc {
     let mut i = 0;
     while i < lines.len() {
         let line = &lines[i];
-        let trimmed = line.trim();
+        let (indent, rest_line) = line_indent(line);
+        let trimmed = rest_line.trim();
         if trimmed.is_empty() {
             i += 1;
             continue;
@@ -95,16 +96,37 @@ pub fn parse_markdown_blocks(markdown: &str) -> BlockDoc {
         {
             let mut b = Block::new(BlockKind::Todo, rest);
             b.checked = true;
+            b.indent = indent;
             blocks.push(b);
         } else if let Some(rest) = trimmed.strip_prefix("- [ ] ") {
-            blocks.push(Block::new(BlockKind::Todo, rest));
+            let mut b = Block::new(BlockKind::Todo, rest);
+            b.indent = indent;
+            blocks.push(b);
         } else if let Some(rest) = trimmed
             .strip_prefix("- ")
             .or_else(|| trimmed.strip_prefix("* "))
         {
-            blocks.push(Block::new(BlockKind::BulletList, rest));
+            let mut b = Block::new(BlockKind::BulletList, rest);
+            b.indent = indent;
+            blocks.push(b);
+        } else if let Some(rest) = trimmed.strip_prefix("> [!NOTE] ") {
+            let mut b = Block::new(BlockKind::Callout, rest);
+            b.indent = indent;
+            blocks.push(b);
+        } else if let Some(rest) = trimmed.strip_prefix("> [v] ") {
+            let mut b = Block::new(BlockKind::Toggle, rest);
+            b.expanded = true;
+            b.indent = indent;
+            blocks.push(b);
+        } else if let Some(rest) = trimmed.strip_prefix("> [>] ") {
+            let mut b = Block::new(BlockKind::Toggle, rest);
+            b.expanded = false;
+            b.indent = indent;
+            blocks.push(b);
         } else if let Some(rest) = trimmed.strip_prefix("> ") {
-            blocks.push(Block::new(BlockKind::Quote, rest));
+            let mut b = Block::new(BlockKind::Quote, rest);
+            b.indent = indent;
+            blocks.push(b);
         } else if let Some(rest) = trimmed
             .strip_prefix("$$")
             .and_then(|s| s.strip_suffix("$$"))
@@ -114,7 +136,19 @@ pub fn parse_markdown_blocks(markdown: &str) -> BlockDoc {
             .find(". ")
             .filter(|&p| p > 0 && trimmed[..p].chars().all(|c| c.is_ascii_digit()))
         {
-            blocks.push(Block::new(BlockKind::NumberedList, &trimmed[pos + 2..]));
+            let mut b = Block::new(BlockKind::NumberedList, &trimmed[pos + 2..]);
+            b.indent = indent;
+            blocks.push(b);
+        } else if let Some(inner) = trimmed
+            .strip_prefix("[[")
+            .and_then(|s| s.strip_suffix("]]"))
+        {
+            blocks.push(Block::new(BlockKind::PageLink, inner));
+        } else if let Some(rest) = trimmed.strip_prefix('@')
+            && !rest.is_empty()
+            && !rest.contains(' ')
+        {
+            blocks.push(Block::new(BlockKind::DateMention, rest));
         } else if trimmed.starts_with('|') && trimmed.ends_with('|') {
             let mut rows = Vec::new();
             while i < lines.len() && lines[i].trim().starts_with('|') {
@@ -138,7 +172,6 @@ pub fn parse_markdown_blocks(markdown: &str) -> BlockDoc {
             blocks.push(b);
             continue;
         } else {
-            let indent = (line.chars().take_while(|c| *c == ' ').count() / 2).min(6) as u8;
             let mut b = Block::new(BlockKind::Paragraph, trimmed);
             b.indent = indent;
             blocks.push(b);
@@ -146,7 +179,6 @@ pub fn parse_markdown_blocks(markdown: &str) -> BlockDoc {
         i += 1;
     }
     if blocks.is_empty() {
-        lines.clear();
         BlockDoc::with_empty_paragraph()
     } else {
         BlockDoc { blocks }
@@ -155,12 +187,9 @@ pub fn parse_markdown_blocks(markdown: &str) -> BlockDoc {
 
 pub fn serialize_blocks_markdown(doc: &BlockDoc) -> String {
     let mut out = Vec::new();
-    let mut num = 1usize;
-    for block in &doc.blocks {
+    let ordinals = crate::commands::numbered_list_ordinals(doc);
+    for (idx, block) in doc.blocks.iter().enumerate() {
         let pad = "  ".repeat(block.indent as usize);
-        if block.kind != BlockKind::NumberedList {
-            num = 1;
-        }
         match block.kind {
             BlockKind::Paragraph => out.push(format!("{pad}{}", block.text)),
             BlockKind::Heading1 => out.push(format!("# {}", block.text)),
@@ -168,16 +197,19 @@ pub fn serialize_blocks_markdown(doc: &BlockDoc) -> String {
             BlockKind::Heading3 => out.push(format!("### {}", block.text)),
             BlockKind::BulletList => out.push(format!("{pad}- {}", block.text)),
             BlockKind::NumberedList => {
+                let num = ordinals[idx].unwrap_or(1);
                 out.push(format!("{pad}{num}. {}", block.text));
-                num += 1;
             }
             BlockKind::Todo => {
                 let mark = if block.checked { "x" } else { " " };
                 out.push(format!("{pad}- [{mark}] {}", block.text));
             }
-            BlockKind::Toggle => out.push(format!("{pad}> {}", block.text)),
-            BlockKind::Quote => out.push(format!("> {}", block.text)),
-            BlockKind::Callout => out.push(format!("> [!NOTE] {}", block.text)),
+            BlockKind::Toggle => {
+                let marker = if block.expanded { "v" } else { ">" };
+                out.push(format!("{pad}> [{marker}] {}", block.text));
+            }
+            BlockKind::Quote => out.push(format!("{pad}> {}", block.text)),
+            BlockKind::Callout => out.push(format!("{pad}> [!NOTE] {}", block.text)),
             BlockKind::Divider => out.push("---".to_string()),
             BlockKind::Code => {
                 let lang = block.language.as_deref().unwrap_or("");

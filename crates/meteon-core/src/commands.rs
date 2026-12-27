@@ -1,0 +1,727 @@
+//! Validated, undo-aware workspace & editor command helpers (Phase 1 core rules).
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::fs;
+use std::path::Path;
+
+use uuid::Uuid;
+
+use crate::{
+    database::{DatabaseDef, DatabaseRow, DatabaseViewKind, PropValue},
+    editor::{Block, BlockDoc, BlockKind},
+    model::{PageId, PageMeta, PageSnapshot},
+    storage::{safe_filename, validate_relative_path},
+};
+
+pub const TYPING_COALESCE_MS: u64 = 800;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandError(pub String);
+
+impl std::fmt::Display for CommandError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for CommandError {}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryEntry {
+    pub title: String,
+    pub doc: BlockDoc,
+}
+
+/// Per-page undo/redo stack covering typing (grouped by pause), title edits, toggles,
+/// splits, merges, deletes, moves, turn-into, and duplicate operations.
+#[derive(Debug, Clone, Default)]
+pub struct PageHistory {
+    undo_stack: Vec<HistoryEntry>,
+    redo_stack: Vec<HistoryEntry>,
+    max_entries: usize,
+    last_typing_ms: Option<u64>,
+    last_was_typing: bool,
+}
+
+impl PageHistory {
+    pub fn new(max_entries: usize) -> Self {
+        Self {
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+            max_entries: max_entries.max(8),
+            last_typing_ms: None,
+            last_was_typing: false,
+        }
+    }
+
+    /// Record the state *before* applying an edit.
+    /// Consecutive typing events within `TYPING_COALESCE_MS` coalesce into a single undo step.
+    pub fn record_edit(
+        &mut self,
+        before_title: String,
+        before_doc: BlockDoc,
+        now_ms: u64,
+        coalesce_typing: bool,
+    ) {
+        let should_coalesce = coalesce_typing
+            && self.last_was_typing
+            && self
+                .last_typing_ms
+                .is_some_and(|prev| now_ms.saturating_sub(prev) <= TYPING_COALESCE_MS);
+        self.last_typing_ms = if coalesce_typing { Some(now_ms) } else { None };
+        self.last_was_typing = coalesce_typing;
+        if should_coalesce {
+            return;
+        }
+        let entry = HistoryEntry {
+            title: before_title,
+            doc: before_doc,
+        };
+        if self.undo_stack.last() == Some(&entry) {
+            self.redo_stack.clear();
+            return;
+        }
+        self.undo_stack.push(entry);
+        if self.undo_stack.len() > self.max_entries {
+            self.undo_stack.remove(0);
+        }
+        self.redo_stack.clear();
+    }
+
+    pub fn undo(&mut self, current: HistoryEntry) -> Option<HistoryEntry> {
+        let prev = self.undo_stack.pop()?;
+        self.last_was_typing = false;
+        self.last_typing_ms = None;
+        self.redo_stack.push(current);
+        Some(prev)
+    }
+
+    pub fn redo(&mut self, current: HistoryEntry) -> Option<HistoryEntry> {
+        let next = self.redo_stack.pop()?;
+        self.last_was_typing = false;
+        self.last_typing_ms = None;
+        self.undo_stack.push(current);
+        Some(next)
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo_stack.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo_stack.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockEditOutcome {
+    pub focus_block_id: String,
+    pub changed_block_ids: Vec<String>,
+}
+
+fn floor_char_boundary(s: &str, idx: usize) -> usize {
+    let mut i = idx.min(s.len());
+    while i > 0 && !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
+}
+
+/// Split a block on Enter.
+/// - List items continue with the same kind (Todo unchecked).
+/// - Empty list/todo/toggle items outdent first, then flatten to Paragraph.
+/// - Headings/quotes/callouts split into a new Paragraph below.
+pub fn split_block_at(
+    doc: &mut BlockDoc,
+    block_id: &str,
+    split_byte: usize,
+) -> Result<BlockEditOutcome, CommandError> {
+    let idx = doc
+        .blocks
+        .iter()
+        .position(|b| b.id == block_id)
+        .ok_or_else(|| CommandError("Block not found.".into()))?;
+    let cur = doc.blocks[idx].clone();
+    let is_list_like = matches!(
+        cur.kind,
+        BlockKind::BulletList | BlockKind::NumberedList | BlockKind::Todo | BlockKind::Toggle
+    );
+    if is_list_like && cur.text.trim().is_empty() {
+        if cur.indent > 0 {
+            doc.blocks[idx].indent -= 1;
+        } else {
+            doc.blocks[idx].kind = BlockKind::Paragraph;
+        }
+        return Ok(BlockEditOutcome {
+            focus_block_id: cur.id.clone(),
+            changed_block_ids: vec![cur.id],
+        });
+    }
+    let pos = floor_char_boundary(&cur.text, split_byte);
+    let left = cur.text[..pos].to_string();
+    let right = cur.text[pos..].to_string();
+    doc.blocks[idx].text = left;
+
+    let next_kind = if is_list_like {
+        cur.kind
+    } else {
+        BlockKind::Paragraph
+    };
+    let mut next_block = Block::new(next_kind, right);
+    next_block.indent = if is_list_like { cur.indent } else { 0 };
+    let new_id = next_block.id.clone();
+    doc.blocks.insert(idx + 1, next_block);
+    Ok(BlockEditOutcome {
+        focus_block_id: new_id.clone(),
+        changed_block_ids: vec![cur.id, new_id],
+    })
+}
+
+/// Handle Backspace at the start of a block.
+/// - Styled blocks (H1-H3, lists, todo, toggle, quote, callout, code, equation) flatten to Paragraph first.
+/// - Paragraphs at index > 0 merge into the previous block and remove the current block.
+pub fn backspace_at_start(
+    doc: &mut BlockDoc,
+    block_id: &str,
+) -> Result<BlockEditOutcome, CommandError> {
+    let idx = doc
+        .blocks
+        .iter()
+        .position(|b| b.id == block_id)
+        .ok_or_else(|| CommandError("Block not found.".into()))?;
+    if doc.blocks[idx].kind != BlockKind::Paragraph {
+        doc.blocks[idx].kind = BlockKind::Paragraph;
+        doc.blocks[idx].checked = false;
+        return Ok(BlockEditOutcome {
+            focus_block_id: block_id.to_string(),
+            changed_block_ids: vec![block_id.to_string()],
+        });
+    }
+    if idx == 0 {
+        return Ok(BlockEditOutcome {
+            focus_block_id: block_id.to_string(),
+            changed_block_ids: Vec::new(),
+        });
+    }
+    let cur = doc.blocks.remove(idx);
+    let prev_id = doc.blocks[idx - 1].id.clone();
+    if doc.blocks[idx - 1].kind == BlockKind::Divider {
+        // Keep divider untouched and remove empty paragraph cleanly if empty, else leave intact
+        if !cur.text.is_empty() {
+            doc.blocks.insert(idx, cur);
+            return Ok(BlockEditOutcome {
+                focus_block_id: block_id.to_string(),
+                changed_block_ids: Vec::new(),
+            });
+        }
+        return Ok(BlockEditOutcome {
+            focus_block_id: prev_id.clone(),
+            changed_block_ids: vec![prev_id],
+        });
+    }
+    doc.blocks[idx - 1].text.push_str(&cur.text);
+    Ok(BlockEditOutcome {
+        focus_block_id: prev_id.clone(),
+        changed_block_ids: vec![prev_id],
+    })
+}
+
+/// Handle Delete at the end of a block: merges the next block into the current block.
+pub fn delete_at_end(doc: &mut BlockDoc, block_id: &str) -> Result<BlockEditOutcome, CommandError> {
+    let idx = doc
+        .blocks
+        .iter()
+        .position(|b| b.id == block_id)
+        .ok_or_else(|| CommandError("Block not found.".into()))?;
+    if idx + 1 >= doc.blocks.len() {
+        return Ok(BlockEditOutcome {
+            focus_block_id: block_id.to_string(),
+            changed_block_ids: Vec::new(),
+        });
+    }
+    let next = doc.blocks.remove(idx + 1);
+    doc.blocks[idx].text.push_str(&next.text);
+    Ok(BlockEditOutcome {
+        focus_block_id: block_id.to_string(),
+        changed_block_ids: vec![block_id.to_string()],
+    })
+}
+
+/// Delete a block by stable ID, always keeping at least one empty paragraph.
+pub fn delete_block(doc: &mut BlockDoc, block_id: &str) -> Result<BlockEditOutcome, CommandError> {
+    let idx = doc
+        .blocks
+        .iter()
+        .position(|b| b.id == block_id)
+        .ok_or_else(|| CommandError("Block not found.".into()))?;
+    doc.blocks.remove(idx);
+    if doc.blocks.is_empty() {
+        let p = Block::new(BlockKind::Paragraph, "");
+        let new_id = p.id.clone();
+        doc.blocks.push(p);
+        return Ok(BlockEditOutcome {
+            focus_block_id: new_id.clone(),
+            changed_block_ids: vec![new_id],
+        });
+    }
+    let focus_idx = idx.saturating_sub(1).min(doc.blocks.len() - 1);
+    let fid = doc.blocks[focus_idx].id.clone();
+    Ok(BlockEditOutcome {
+        focus_block_id: fid.clone(),
+        changed_block_ids: vec![fid],
+    })
+}
+
+/// Compute contiguous 1-based ordinals for `BlockKind::NumberedList` runs per indent level.
+pub fn numbered_list_ordinals(doc: &BlockDoc) -> Vec<Option<usize>> {
+    let mut out = Vec::with_capacity(doc.blocks.len());
+    let mut counters: [usize; 7] = [0; 7];
+    for b in &doc.blocks {
+        if b.kind == BlockKind::NumberedList {
+            let level = (b.indent as usize).min(6);
+            counters[level] += 1;
+            for c in counters.iter_mut().skip(level + 1) {
+                *c = 0;
+            }
+            out.push(Some(counters[level]));
+        } else {
+            counters = [0; 7];
+            out.push(None);
+        }
+    }
+    out
+}
+
+/// Guard every mutating page/block path against missing, locked, or trashed pages.
+pub fn ensure_page_editable(pages: &[PageMeta], page_id: &str) -> Result<(), CommandError> {
+    let page = pages
+        .iter()
+        .find(|p| p.id == page_id)
+        .ok_or_else(|| CommandError("Page not found.".into()))?;
+    if page.trashed_at.is_some() {
+        return Err(CommandError(
+            "This page is in Trash. Restore it to edit.".into(),
+        ));
+    }
+    if page.locked {
+        return Err(CommandError(
+            "This page is locked. Unlock it to make changes.".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn rename_page(
+    pages: &mut [PageMeta],
+    page_id: &str,
+    new_title: &str,
+    now: i64,
+) -> Result<(), CommandError> {
+    ensure_page_editable(pages, page_id)?;
+    let page = pages
+        .iter_mut()
+        .find(|p| p.id == page_id)
+        .ok_or_else(|| CommandError("Page not found.".into()))?;
+    page.title = new_title.to_string();
+    page.updated_at = now;
+    Ok(())
+}
+
+pub fn set_page_locked(
+    pages: &mut [PageMeta],
+    page_id: &str,
+    locked: bool,
+    now: i64,
+) -> Result<(), CommandError> {
+    let page = pages
+        .iter_mut()
+        .find(|p| p.id == page_id)
+        .ok_or_else(|| CommandError("Page not found.".into()))?;
+    if page.trashed_at.is_some() {
+        return Err(CommandError("Cannot change lock on a trashed page.".into()));
+    }
+    page.locked = locked;
+    page.updated_at = now;
+    Ok(())
+}
+
+/// Cycle-safe BFS returning `root_id` plus all descendant page IDs.
+pub fn page_subtree_ids(pages: &[PageMeta], root_id: &str) -> Vec<PageId> {
+    let mut visited = BTreeSet::new();
+    let mut queue = VecDeque::new();
+    let mut order = Vec::new();
+    if pages.iter().any(|p| p.id == root_id) {
+        visited.insert(root_id.to_string());
+        queue.push_back(root_id.to_string());
+    }
+    while let Some(cur) = queue.pop_front() {
+        order.push(cur.clone());
+        for p in pages {
+            if p.parent_id.as_deref() == Some(cur.as_str()) && visited.insert(p.id.clone()) {
+                queue.push_back(p.id.clone());
+            }
+        }
+    }
+    order
+}
+
+pub fn can_move_page(
+    pages: &[PageMeta],
+    page_id: &str,
+    new_parent_id: Option<&str>,
+) -> Result<(), CommandError> {
+    ensure_page_editable(pages, page_id)?;
+    let Some(target) = new_parent_id else {
+        return Ok(());
+    };
+    if target == page_id {
+        return Err(CommandError("A page cannot be moved into itself.".into()));
+    }
+    let target_meta = pages
+        .iter()
+        .find(|p| p.id == target)
+        .ok_or_else(|| CommandError("Destination page not found.".into()))?;
+    if target_meta.trashed_at.is_some() {
+        return Err(CommandError("Cannot move a page into Trash.".into()));
+    }
+    let subtree = page_subtree_ids(pages, page_id);
+    if subtree.iter().any(|id| id == target) {
+        return Err(CommandError(
+            "A page cannot be moved inside one of its own sub-pages.".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn valid_move_targets<'a>(
+    pages: &'a [PageMeta],
+    moving_page_id: &str,
+    query: &str,
+) -> Vec<&'a PageMeta> {
+    let blocked: BTreeSet<String> = page_subtree_ids(pages, moving_page_id)
+        .into_iter()
+        .collect();
+    let q = query.trim().to_lowercase();
+    pages
+        .iter()
+        .filter(|p| {
+            p.is_live()
+                && !blocked.contains(&p.id)
+                && (q.is_empty() || p.display_title().to_lowercase().contains(&q))
+        })
+        .collect()
+}
+
+pub fn move_page(
+    pages: &mut [PageMeta],
+    page_id: &str,
+    new_parent_id: Option<&str>,
+) -> Result<(), CommandError> {
+    can_move_page(pages, page_id, new_parent_id)?;
+    let page = pages
+        .iter_mut()
+        .find(|p| p.id == page_id)
+        .ok_or_else(|| CommandError("Page not found.".into()))?;
+    page.parent_id = new_parent_id.map(str::to_string);
+    Ok(())
+}
+
+/// Deep-duplicate a page with fresh stable IDs preserving parent, cover, icon, tags,
+/// extra frontmatter, kind, blocks, and any linked inline database definition & rows.
+pub fn duplicate_page(
+    pages: &mut Vec<PageMeta>,
+    docs: &mut BTreeMap<PageId, BlockDoc>,
+    databases: &mut Vec<DatabaseDef>,
+    page_id: &str,
+    now: i64,
+) -> Result<PageId, CommandError> {
+    let orig = pages
+        .iter()
+        .find(|p| p.id == page_id)
+        .cloned()
+        .ok_or_else(|| CommandError("Page not found.".into()))?;
+    let new_id = format!("p-{}", Uuid::new_v4());
+    let new_title = format!("{} (copy)", orig.display_title());
+    let file_path = unique_page_filename(pages, &new_id, &new_title);
+    let copy_meta = PageMeta {
+        id: new_id.clone(),
+        parent_id: orig.parent_id.clone(),
+        title: new_title,
+        icon: orig.icon.clone(),
+        cover: orig.cover.clone(),
+        kind: orig.kind,
+        tags: orig.tags.clone(),
+        favorite: false,
+        locked: false,
+        encrypted: orig.encrypted,
+        archived_at: None,
+        trashed_at: None,
+        daily_date: None,
+        order: pages.len() as i64,
+        created_at: now,
+        updated_at: now,
+        last_opened_at: Some(now),
+        extra_frontmatter: orig.extra_frontmatter.clone(),
+        file_path: Some(file_path),
+        comments: Vec::new(),
+    };
+    let mut new_doc = docs
+        .get(page_id)
+        .cloned()
+        .unwrap_or_else(BlockDoc::with_empty_paragraph);
+    for blk in &mut new_doc.blocks {
+        blk.id = Uuid::new_v4().to_string();
+    }
+    pages.push(copy_meta);
+    docs.insert(new_id.clone(), new_doc);
+
+    if let Some(orig_db) = databases.iter().find(|d| d.id == page_id).cloned() {
+        let mut db_copy = orig_db;
+        db_copy.id = new_id.clone();
+        db_copy.name = format!("{} (copy)", db_copy.name);
+        for prop in &mut db_copy.properties {
+            for opt in &mut prop.options {
+                opt.id = Uuid::new_v4().to_string();
+            }
+        }
+        for row in &mut db_copy.rows {
+            row.id = Uuid::new_v4().to_string();
+            row.created_at = now;
+            row.updated_at = now;
+        }
+        databases.push(db_copy);
+    }
+    Ok(new_id)
+}
+
+/// Move a page and its entire descendant subtree to Trash.
+pub fn trash_page_subtree(
+    pages: &mut [PageMeta],
+    page_id: &str,
+    now: i64,
+) -> Result<Vec<PageId>, CommandError> {
+    let page = pages
+        .iter()
+        .find(|p| p.id == page_id)
+        .ok_or_else(|| CommandError("Page not found.".into()))?;
+    if page.locked {
+        return Err(CommandError(
+            "Unlock this page before moving it to Trash.".into(),
+        ));
+    }
+    let ids = page_subtree_ids(pages, page_id);
+    for p in pages.iter_mut() {
+        if ids.contains(&p.id) && p.trashed_at.is_none() {
+            p.trashed_at = Some(now);
+            p.updated_at = now;
+        }
+    }
+    Ok(ids)
+}
+
+/// Restore a trashed page and its subtree; promotes root to top-level if parent is missing/trashed.
+pub fn restore_page_subtree(
+    pages: &mut [PageMeta],
+    page_id: &str,
+) -> Result<Vec<PageId>, CommandError> {
+    let parent_id = pages
+        .iter()
+        .find(|p| p.id == page_id)
+        .ok_or_else(|| CommandError("Page not found.".into()))?
+        .parent_id
+        .clone();
+    let parent_alive = parent_id
+        .as_deref()
+        .is_some_and(|pid| pages.iter().any(|p| p.id == pid && p.trashed_at.is_none()));
+    let ids = page_subtree_ids(pages, page_id);
+    for p in pages.iter_mut() {
+        if ids.contains(&p.id) {
+            p.trashed_at = None;
+        }
+        if p.id == page_id && !parent_alive {
+            p.parent_id = None;
+        }
+    }
+    Ok(ids)
+}
+
+/// Permanently remove a page subtree from memory and delete its Markdown & block metadata files,
+/// then prune unreferenced files in `assets/` / `attachments/`.
+pub fn delete_page_forever(
+    vault_dir: &Path,
+    pages: &mut Vec<PageMeta>,
+    docs: &mut BTreeMap<PageId, BlockDoc>,
+    snapshots: &mut BTreeMap<PageId, Vec<PageSnapshot>>,
+    databases: &mut Vec<DatabaseDef>,
+    page_id: &str,
+) -> Result<Vec<PageId>, CommandError> {
+    let ids = page_subtree_ids(pages, page_id);
+    if ids.is_empty() {
+        return Err(CommandError("Page not found.".into()));
+    }
+    let id_set: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
+    let mut files_to_remove = Vec::new();
+    for p in pages.iter() {
+        if id_set.contains(p.id.as_str())
+            && let Some(rel) = &p.file_path
+        {
+            files_to_remove.push(rel.clone());
+        }
+    }
+    pages.retain(|p| !id_set.contains(p.id.as_str()));
+    for id in &ids {
+        docs.remove(id);
+        snapshots.remove(id);
+        let block_json = vault_dir
+            .join(".meteon")
+            .join("blocks")
+            .join(format!("{id}.json"));
+        if block_json.exists() {
+            let _ = fs::remove_file(&block_json);
+        }
+    }
+    databases.retain(|d| !id_set.contains(d.id.as_str()));
+    for rel in files_to_remove {
+        if let Ok(safe) = validate_relative_path(&rel) {
+            let full = vault_dir.join(safe);
+            if full.exists() {
+                fs::remove_file(&full).map_err(|e| CommandError(format!("Delete failed: {e}")))?;
+            }
+        }
+    }
+    let _ = remove_unreferenced_assets(vault_dir, pages, docs);
+    Ok(ids)
+}
+
+/// Permanently delete all trashed pages and clean up stale files & unreferenced attachments.
+pub fn empty_trash(
+    vault_dir: &Path,
+    pages: &mut Vec<PageMeta>,
+    docs: &mut BTreeMap<PageId, BlockDoc>,
+    snapshots: &mut BTreeMap<PageId, Vec<PageSnapshot>>,
+    databases: &mut Vec<DatabaseDef>,
+) -> Result<usize, CommandError> {
+    let trashed_ids: Vec<PageId> = pages
+        .iter()
+        .filter(|p| p.trashed_at.is_some())
+        .map(|p| p.id.clone())
+        .collect();
+    let mut removed = 0usize;
+    for id in trashed_ids {
+        if pages.iter().any(|p| p.id == id) {
+            let deleted = delete_page_forever(vault_dir, pages, docs, snapshots, databases, &id)?;
+            removed += deleted.len();
+        }
+    }
+    Ok(removed)
+}
+
+pub fn unique_page_filename(existing: &[PageMeta], page_id: &str, title: &str) -> String {
+    let slug = safe_filename(title);
+    let short_id = &page_id[..page_id.len().min(8)];
+    let candidate = format!("{slug}-{short_id}.md");
+    let taken = |name: &str| {
+        existing
+            .iter()
+            .any(|p| p.id != page_id && p.file_path.as_deref() == Some(name))
+    };
+    if !taken(&candidate) {
+        return candidate;
+    }
+    for n in 2..1000 {
+        let alt = format!("{slug}-{short_id}-{n}.md");
+        if !taken(&alt) {
+            return alt;
+        }
+    }
+    format!("{slug}-{}.md", Uuid::new_v4())
+}
+
+pub fn remove_unreferenced_assets(
+    vault_dir: &Path,
+    pages: &[PageMeta],
+    docs: &BTreeMap<PageId, BlockDoc>,
+) -> std::io::Result<usize> {
+    let mut haystack = String::new();
+    for p in pages {
+        if let Some(c) = &p.cover {
+            haystack.push_str(c);
+            haystack.push('\n');
+        }
+    }
+    for doc in docs.values() {
+        for b in &doc.blocks {
+            haystack.push_str(&b.text);
+            haystack.push('\n');
+            if let Some(tid) = &b.target_id {
+                haystack.push_str(tid);
+                haystack.push('\n');
+            }
+        }
+    }
+    let mut removed = 0usize;
+    for folder in ["assets", "attachments"] {
+        let dir = vault_dir.join(folder);
+        if !dir.is_dir() {
+            continue;
+        }
+        for entry in fs::read_dir(&dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if path.is_file() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if !haystack.contains(&name) {
+                    fs::remove_file(&path)?;
+                    removed += 1;
+                }
+            }
+        }
+    }
+    Ok(removed)
+}
+
+/// Create a clean empty database with zero sample rows.
+pub fn new_empty_database(name: &str, icon: &str, now: i64) -> DatabaseDef {
+    let _ = now;
+    DatabaseDef {
+        id: format!("db-{}", Uuid::new_v4()),
+        name: if name.trim().is_empty() {
+            "Untitled database".into()
+        } else {
+            name.trim().into()
+        },
+        icon: icon.to_string(),
+        active_view: DatabaseViewKind::Table,
+        properties: Vec::new(),
+        rows: Vec::new(),
+
+        filters: Default::default(),
+        sorts: Default::default(),
+        group_by: Default::default(),
+        color_rules: Default::default(),
+        automations: Default::default(),
+    }
+}
+
+/// Add a database row with ONLY caller-supplied initial values (never hard-coded status/date).
+pub fn add_database_row(
+    db: &mut DatabaseDef,
+    title: &str,
+    initial_values: BTreeMap<String, PropValue>,
+    now: i64,
+) -> DatabaseRow {
+    let row = DatabaseRow {
+        id: format!("row-{}", Uuid::new_v4()),
+        title: if title.trim().is_empty() {
+            "Untitled".into()
+        } else {
+            title.trim().into()
+        },
+        values: initial_values,
+        parent_row_id: None,
+        created_at: now,
+        updated_at: now,
+    };
+    db.rows.push(row.clone());
+    row
+}

@@ -8,6 +8,7 @@ mod i18n;
 mod motion;
 mod platform;
 pub mod res;
+mod save_worker;
 mod screens;
 
 use tessera_components::fonts::{Font, Fonts};

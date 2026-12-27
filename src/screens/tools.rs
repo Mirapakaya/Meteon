@@ -534,7 +534,21 @@ pub fn files_screen(app: State<AppState>, title: String, mode: u8, p: Palette, s
         .modifier(Modifier::new().fill_max_size())
         .content_padding(EDGE)
         .item_spacing(SPACE_12)
-        .item(move || tool_header(t_hdr.clone(), app, p, scale))
+        .item(move || {
+            let t_hdr = t_hdr.clone();
+            row()
+                .modifier(Modifier::new().fill_max_width())
+                .cross_axis_alignment(CrossAxisAlignment::Center)
+                .children(move || {
+                    tool_header(t_hdr.clone(), app, p, scale);
+                    if mode == 2 && app.with(|s| s.pages.iter().any(|pg| pg.trashed_at.is_some())) {
+                        spacer().modifier(Modifier::new().weight(1.0));
+                        text_action("Empty Trash".into(), p.danger, scale).on_click(move || {
+                            app.with_mut(|s| s.confirm_empty_trash = true);
+                        });
+                    }
+                });
+        })
         .item(move || {
             let empty = app.with(|s| {
                 s.pages
@@ -574,11 +588,46 @@ pub fn files_screen(app: State<AppState>, title: String, mode: u8, p: Palette, s
                     });
                     let len = list.len();
                     for (idx, (id, t)) in list.into_iter().enumerate() {
-                        list_row(t, true, false, idx + 1 < len, p, scale)
-                            .leading_svg(icons::FILE_TEXT)
-                            .on_click(move || {
-                                app.with_mut(|s| s.navigate(Route::Page(id.clone())))
-                            });
+                        if mode == 2 {
+                            let id_res = id.clone();
+                            let id_del = id.clone();
+                            row()
+                                .modifier(
+                                    Modifier::new()
+                                        .fill_max_width()
+                                        .padding_symmetric(EDGE, SPACE_8),
+                                )
+                                .cross_axis_alignment(CrossAxisAlignment::Center)
+                                .children(move || {
+                                    icon_vec(icons::FILE_TEXT, ICON_SIZE, p.text_muted);
+                                    spacer().modifier(Modifier::new().width(SPACE_12));
+                                    txt(t.clone(), FS_BODY, 400, p.text, scale)
+                                        .family("Inter")
+                                        .single_line(true);
+                                    spacer().modifier(Modifier::new().weight(1.0));
+                                    let id_res_c = id_res.clone();
+                                    let id_del_c = id_del.clone();
+                                    text_action("Restore".into(), p.accent, scale).on_click(
+                                        move || app.with_mut(|s| s.restore_page_cmd(&id_res_c)),
+                                    );
+                                    spacer().modifier(Modifier::new().width(SPACE_12));
+                                    ghost_icon(icons::TRASH_2, p.danger, "Delete forever".into())
+                                        .on_click(move || {
+                                            app.with_mut(|s| {
+                                                s.confirm_delete_forever = Some(id_del_c.clone());
+                                            })
+                                        });
+                                });
+                            if idx + 1 < len {
+                                hline_inset(p.divider, EDGE);
+                            }
+                        } else {
+                            list_row(t, true, false, idx + 1 < len, p, scale)
+                                .leading_svg(icons::FILE_TEXT)
+                                .on_click(move || {
+                                    app.with_mut(|s| s.navigate(Route::Page(id.clone())))
+                                });
+                        }
                     }
                 });
             }

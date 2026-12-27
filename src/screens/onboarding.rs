@@ -16,11 +16,18 @@ use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
 use tessera_ui::{Dp, Modifier, State, tessera};
 
 #[tessera]
-pub fn splash_screen(p: Palette) {
+pub fn splash_screen(app: State<AppState>, p: Palette) {
     surface()
         .modifier(Modifier::new().fill_max_size())
         .style(SurfaceStyle::Filled { color: p.page })
         .content_alignment(Alignment::Center)
+        .on_click(move || {
+            app.with_mut(|s| {
+                if !s.onboarding_complete {
+                    s.onboarding_step = 1;
+                }
+            })
+        })
         .child(move || {
             icon_vec(icons::METEON_MARK, Dp(96.0), p.text);
         });
@@ -277,7 +284,8 @@ pub fn tips_screen(app: State<AppState>, p: Palette, scale: f32) {
                     app.with_mut(|s| {
                         s.onboarding_complete = true;
                         s.onboarding_step = 0;
-                        s.persist_prefs();
+                        s.persist_meta();
+                        s.flush_saves();
                     });
                 });
         });

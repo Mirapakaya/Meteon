@@ -63,19 +63,21 @@ pub fn keyboard_toolbar(
     on_action: Option<CallbackWith<usize, ()>>,
     on_hide: Option<Callback>,
 ) {
-    let items: [(&'static [u8], &'static str, usize); 12] = [
-        (icons::SPARKLES, "Assistant", 0),
+    let items: [(&'static [u8], &'static str, usize); 14] = [
         (icons::PLUS, "Insert", 1),
+        (icons::PLUS_CIRCLE, "Split block", 12),
         (icons::TYPE_ICON, "Format", 2),
+        (icons::ARROW_LEFT, "Merge / Backspace", 13),
+        (icons::TRASH_2, "Delete block", 14),
         (icons::INDENT_DECREASE, "Outdent", 3),
         (icons::INDENT_INCREASE, "Indent", 4),
         (icons::MOVE_UP, "Move up", 5),
         (icons::MOVE_DOWN, "Move down", 6),
-        (icons::IMAGE, "Media", 7),
-        (icons::AT_SIGN, "Mention", 8),
+        (icons::AT_SIGN, "Insert @today", 8),
         (icons::MESSAGE_CIRCLE, "Comment", 9),
         (icons::UNDO_2, "Undo", 10),
         (icons::REDO_2, "Redo", 11),
+        (icons::SPARKLES, "Assistant", 0),
     ];
 
     surface()
