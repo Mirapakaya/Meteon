@@ -8,24 +8,32 @@ A private, offline-first workspace for notes, databases, tasks, journals, flashc
 
 ## Download
 
-Latest alpha build (debug-signed until production signing secrets are added to repository Actions secrets):
+Latest alpha build (`debug-signed-alpha` until production signing secrets are added to repository Actions secrets):
 
-- Release: [v4.0.0-alpha.1](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.1)
-- APK: `Meteon_4.0.0-alpha.1_arm64.apk` (`17,206,861` bytes)
-- SHA-256: `c06c3621ec06ed95ea98aeb6b28b2d7f6d3584fd9d0456882157019b8f514b35`
-- CI run: [51970098705](https://github.com/Mirapakaya/Meteon/actions/runs/51970098705) (`verify`, `android-apk`, `emulator-smoke` passed on API 35 + `lavapipe`)
+- Release: [v4.0.0-alpha.2](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.2)
+- APK: `Meteon_4.0.0-alpha.2_arm64.apk` (`17,473,101` bytes)
+- SHA-256: `ec054a396304f72f8ae7b0b08f6c2cd084e8f0cab58acd72b8518af1193067da`
+- CI run: [52053086354](https://github.com/Mirapakaya/Meteon/actions/runs/52053086354) (`Rust checks & tests`, `Android APK (arm64)`, and `Emulator Verification (x86_64)` passed on API 35 + `lavapipe`)
 
 ## Screenshots (Android Emulator, API 35)
 
-Captured from the rebuilt zero-Material UI using vendored Lucide SVG icons and bundled OFL fonts (`Inter`, `Source Serif 4`, `JetBrains Mono`) with a debug-only seeded vault.
+Captured from the pure Rust + Tessera 4.0 Android build using vendored Lucide SVG icons and bundled OFL fonts (`Inter`, `Source Serif 4`, `JetBrains Mono`). Onboarding and empty Home come from a clean fresh install; populated Home, page editor, and block menu use the debug-only `.meteon/seed-debug` flag.
 
-| Home (Light) | New Menu | Workspace Menu |
+| Create Profile (Fresh) | Use Case (Fresh) | Tips (Fresh) |
 |---|---|---|
-| ![Home](docs/visual/s06-home-light.png) | ![New Menu](docs/visual/s07-new-menu.png) | ![Workspace Menu](docs/visual/s08-workspace-menu.png) |
+| ![Create Profile](docs/visual/s02-create-profile.png) | ![Use Case](docs/visual/s03-use-case.png) | ![Tips](docs/visual/s04-tips.png) |
 
-| Search | Search Filters | Page Editor |
+| Home Empty (Fresh) | Home (Light) | Home (Dark) |
 |---|---|---|
-| ![Search](docs/visual/s09-search.png) | ![Search Filters](docs/visual/s10-search-filters.png) | ![Page Editor](docs/visual/s11-page.png) |
+| ![Home Empty](docs/visual/s06-home-clean.png) | ![Home Light](docs/visual/s06-home-light.png) | ![Home Dark](docs/visual/s06-home-dark.png) |
+
+| New Menu | Workspace Menu | Search |
+|---|---|---|
+| ![New Menu](docs/visual/s07-new-menu.png) | ![Workspace Menu](docs/visual/s08-workspace-menu.png) | ![Search](docs/visual/s09-search.png) |
+
+| Search Filters | Page Editor | Block Menu |
+|---|---|---|
+| ![Search Filters](docs/visual/s10-search-filters.png) | ![Page Editor](docs/visual/s11-page.png) | ![Block Menu](docs/visual/s13-block-menu.png) |
 
 | Page Actions (OFL Fonts) | Assistant (Off by Default) | Inbox |
 |---|---|---|
@@ -37,7 +45,8 @@ Captured from the rebuilt zero-Material UI using vendored Lucide SVG icons and b
 
 ## Architecture
 
-- `crates/meteon-core/` — document model, rich text, block editor, databases (11 layouts + 22 rollups + formulas + automations), tasks, calendar, journal, canvas, mind map, graph, flashcards, search, encryption, Markdown persistence.
+- `crates/meteon-core/` — document model, rich text, command layer, block editor, databases, tasks, calendar, journal, canvas, mind map, graph, flashcards, search, encryption, incremental Markdown + lossless JSON persistence.
+- `src/save_worker.rs` — debounced (500 ms) background save queue with atomic flush and error reporting.
 - `src/design/` — linear sRGB light/dark tokens, typography scale, motion curves, embedded Lucide SVGs (`assets/icons/`), Meteon mark (`assets/brand/meteon-mark.svg`).
 - `src/components/` — custom `#[tessera]` component kit (zero Material 3 widget appearances).
 - `src/screens/` — onboarding, home, search, page & sheets, databases, assistant, inbox, settings, tools.
@@ -45,5 +54,5 @@ Captured from the rebuilt zero-Material UI using vendored Lucide SVG icons and b
 
 ## Current Status
 
-- Verified host checks: `cargo fmt --all -- --check`, `cargo check --all-targets`, `cargo test --workspace` (38/38 passed, including 1,000-page scale test), `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo tessera check` (0 warnings).
-- See [docs/STATUS.md](docs/STATUS.md) and [docs/BACKLOG.md](docs/BACKLOG.md) for verified items and open work.
+- Phase 1 (Bugs 1–14, command layer, undo history, incremental saves, Trash safety, onboarding on fresh vaults) is **Tested** (50/50 workspace tests passing) and core flows are **Verified on emulator** (API 35, zero crashes).
+- See [docs/STATUS.md](docs/STATUS.md) and [docs/BACKLOG.md](docs/BACKLOG.md) for exact verification status, open gaps, and physical-device items.
