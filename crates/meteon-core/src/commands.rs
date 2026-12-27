@@ -1155,3 +1155,328 @@ pub fn set_page_options(
     p.updated_at = now;
     Ok(())
 }
+
+// --- Phase 3: tree flattening, recents, favorites reorder, comments, auto-snapshots, workspace delete guard ---
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeRowItem {
+    pub id: PageId,
+    pub title: String,
+    pub icon: Option<String>,
+    pub depth: usize,
+    pub has_children: bool,
+    pub expanded: bool,
+}
+
+/// Flatten the live page tree recursively (cycle-safe, max depth 6).
+pub fn flatten_page_tree(
+    pages: &[PageMeta],
+    expanded_ids: &[String],
+    sort_manual: bool,
+) -> Vec<TreeRowItem> {
+    let mut live: Vec<&PageMeta> = pages.iter().filter(|p| p.is_live()).collect();
+    if sort_manual {
+        live.sort_by_key(|p| (p.order, p.display_title()));
+    } else {
+        live.sort_by_key(|p| (std::cmp::Reverse(p.updated_at), p.display_title()));
+    }
+
+    let live_ids: BTreeSet<&str> = live.iter().map(|p| p.id.as_str()).collect();
+    let mut out = Vec::new();
+    let mut visited = BTreeSet::new();
+
+    fn walk(
+        parent: Option<&str>,
+        depth: usize,
+        live: &[&PageMeta],
+        expanded_ids: &[String],
+        visited: &mut BTreeSet<String>,
+        out: &mut Vec<TreeRowItem>,
+    ) {
+        if depth > 6 {
+            return;
+        }
+        for pg in live {
+            if pg.parent_id.as_deref() != parent {
+                continue;
+            }
+            if !visited.insert(pg.id.clone()) {
+                continue;
+            }
+            let has_children = live
+                .iter()
+                .any(|c| c.parent_id.as_deref() == Some(pg.id.as_str()) && c.id != pg.id);
+            let expanded = expanded_ids.contains(&pg.id);
+            out.push(TreeRowItem {
+                id: pg.id.clone(),
+                title: pg.display_title().to_string(),
+                icon: pg.icon.clone(),
+                depth,
+                has_children,
+                expanded,
+            });
+            if has_children && expanded {
+                walk(
+                    Some(pg.id.as_str()),
+                    depth + 1,
+                    live,
+                    expanded_ids,
+                    visited,
+                    out,
+                );
+            }
+        }
+    }
+
+    // Roots: parent_id is None OR parent is not in live_ids (orphans stay visible!).
+    let roots: Vec<&PageMeta> = live
+        .iter()
+        .copied()
+        .filter(|p| match p.parent_id.as_deref() {
+            None => true,
+            Some(pid) => !live_ids.contains(pid),
+        })
+        .collect();
+    for root in roots {
+        if !visited.insert(root.id.clone()) {
+            continue;
+        }
+        let has_children = live
+            .iter()
+            .any(|c| c.parent_id.as_deref() == Some(root.id.as_str()) && c.id != root.id);
+        let expanded = expanded_ids.contains(&root.id);
+        out.push(TreeRowItem {
+            id: root.id.clone(),
+            title: root.display_title().to_string(),
+            icon: root.icon.clone(),
+            depth: 0,
+            has_children,
+            expanded,
+        });
+        if has_children && expanded {
+            walk(
+                Some(root.id.as_str()),
+                1,
+                &live,
+                expanded_ids,
+                &mut visited,
+                &mut out,
+            );
+        }
+    }
+    out
+}
+
+/// Recent live pages ordered strictly by `last_opened_at` descending (falling back to `updated_at`).
+pub fn recent_pages(pages: &[PageMeta], limit: usize) -> Vec<&PageMeta> {
+    let mut live: Vec<&PageMeta> = pages.iter().filter(|p| p.is_live()).collect();
+    live.sort_by_key(|p| std::cmp::Reverse(p.last_opened_at.unwrap_or(p.updated_at)));
+    live.truncate(limit);
+    live
+}
+
+/// Reorder a favorite page up (`delta = -1`) or down (`delta = 1`) among favorite pages.
+pub fn move_favorite_page(pages: &mut [PageMeta], page_id: &str, delta: i32) -> bool {
+    let mut fav_indices: Vec<(usize, i64)> = pages
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.is_live() && p.favorite)
+        .map(|(i, p)| (i, p.order))
+        .collect();
+    fav_indices.sort_by_key(|x| x.1);
+    let Some(pos) = fav_indices
+        .iter()
+        .position(|(i, _)| pages[*i].id == page_id)
+    else {
+        return false;
+    };
+    let next_pos = pos as i32 + delta;
+    if next_pos < 0 || next_pos >= fav_indices.len() as i32 {
+        return false;
+    }
+    let a = fav_indices[pos].0;
+    let b = fav_indices[next_pos as usize].0;
+    // Ensure distinct order values before swapping.
+    for (rank, (idx, _)) in fav_indices.iter().enumerate() {
+        pages[*idx].order = rank as i64;
+    }
+    let oa = pages[a].order;
+    pages[a].order = pages[b].order;
+    pages[b].order = oa;
+    true
+}
+
+// --- Comments CRUD (locked-guarded) ---
+
+pub fn add_page_comment(
+    pages: &mut [PageMeta],
+    page_id: &str,
+    author: &str,
+    body: &str,
+    block_id: Option<String>,
+    now: i64,
+) -> Result<String, CommandError> {
+    ensure_page_editable(pages, page_id)?;
+    let trimmed = body.trim();
+    if trimmed.is_empty() {
+        return Err(CommandError("Comment cannot be empty".into()));
+    }
+    let Some(page) = pages.iter_mut().find(|p| p.id == page_id) else {
+        return Err(CommandError("Page not found".into()));
+    };
+    let cid = format!("c-{}", Uuid::new_v4());
+    page.comments.push(crate::model::LocalComment {
+        id: cid.clone(),
+        author: if author.trim().is_empty() {
+            "You".into()
+        } else {
+            author.trim().to_string()
+        },
+        body: trimmed.to_string(),
+        quote: None,
+        created_at: now,
+        resolved: false,
+        block_id,
+        replies: Vec::new(),
+    });
+    page.updated_at = now;
+    Ok(cid)
+}
+
+pub fn reply_to_comment(
+    pages: &mut [PageMeta],
+    page_id: &str,
+    comment_id: &str,
+    author: &str,
+    body: &str,
+    now: i64,
+) -> Result<(), CommandError> {
+    ensure_page_editable(pages, page_id)?;
+    let trimmed = body.trim();
+    if trimmed.is_empty() {
+        return Err(CommandError("Reply cannot be empty".into()));
+    }
+    let Some(comment) = pages
+        .iter_mut()
+        .find(|p| p.id == page_id)
+        .and_then(|p| p.comments.iter_mut().find(|c| c.id == comment_id))
+    else {
+        return Err(CommandError("Comment not found".into()));
+    };
+    comment.replies.push(crate::model::LocalCommentReply {
+        id: format!("r-{}", Uuid::new_v4()),
+        author: if author.trim().is_empty() {
+            "You".into()
+        } else {
+            author.trim().to_string()
+        },
+        body: trimmed.to_string(),
+        created_at: now,
+    });
+    Ok(())
+}
+
+pub fn edit_comment(
+    pages: &mut [PageMeta],
+    page_id: &str,
+    comment_id: &str,
+    body: &str,
+) -> Result<(), CommandError> {
+    ensure_page_editable(pages, page_id)?;
+    let trimmed = body.trim();
+    if trimmed.is_empty() {
+        return Err(CommandError("Comment cannot be empty".into()));
+    }
+    let Some(comment) = pages
+        .iter_mut()
+        .find(|p| p.id == page_id)
+        .and_then(|p| p.comments.iter_mut().find(|c| c.id == comment_id))
+    else {
+        return Err(CommandError("Comment not found".into()));
+    };
+    comment.body = trimmed.to_string();
+    Ok(())
+}
+
+pub fn delete_comment(
+    pages: &mut [PageMeta],
+    page_id: &str,
+    comment_id: &str,
+) -> Result<(), CommandError> {
+    ensure_page_editable(pages, page_id)?;
+    let Some(page) = pages.iter_mut().find(|p| p.id == page_id) else {
+        return Err(CommandError("Page not found".into()));
+    };
+    let before = page.comments.len();
+    page.comments.retain(|c| c.id != comment_id);
+    if page.comments.len() == before {
+        return Err(CommandError("Comment not found".into()));
+    }
+    Ok(())
+}
+
+pub fn set_comment_resolved(
+    pages: &mut [PageMeta],
+    page_id: &str,
+    comment_id: &str,
+    resolved: bool,
+) -> Result<(), CommandError> {
+    ensure_page_editable(pages, page_id)?;
+    let Some(comment) = pages
+        .iter_mut()
+        .find(|p| p.id == page_id)
+        .and_then(|p| p.comments.iter_mut().find(|c| c.id == comment_id))
+    else {
+        return Err(CommandError("Comment not found".into()));
+    };
+    comment.resolved = resolved;
+    Ok(())
+}
+
+// --- Auto-snapshot & workspace delete guard ---
+
+pub fn maybe_auto_snapshot(
+    snapshots: &mut BTreeMap<PageId, Vec<crate::model::PageSnapshot>>,
+    page: &PageMeta,
+    doc: &BlockDoc,
+    now: i64,
+    min_interval_secs: i64,
+) -> bool {
+    let md = crate::markdown::serialize_blocks_markdown(doc);
+    let list = snapshots.entry(page.id.clone()).or_default();
+    if let Some(last) = list.last()
+        && (now - last.saved_at < min_interval_secs
+            || (last.title == page.title && last.markdown == md))
+    {
+        return false;
+    }
+    list.push(crate::model::PageSnapshot {
+        id: Uuid::new_v4().to_string(),
+        saved_at: now,
+        title: page.title.clone(),
+        markdown: md,
+    });
+    if list.len() > 40 {
+        let drop_n = list.len() - 40;
+        list.drain(0..drop_n);
+    }
+    true
+}
+
+pub fn can_delete_workspace(
+    workspace_name: &str,
+    typed_confirmation: &str,
+    total_vaults: usize,
+) -> Result<(), CommandError> {
+    if total_vaults <= 1 {
+        return Err(CommandError(
+            "Cannot delete the only local workspace".into(),
+        ));
+    }
+    if typed_confirmation.trim() != workspace_name.trim() {
+        return Err(CommandError(
+            "Type the exact workspace name to confirm deletion".into(),
+        ));
+    }
+    Ok(())
+}

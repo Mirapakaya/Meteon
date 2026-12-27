@@ -1768,7 +1768,7 @@ fn render_block(
                     primary_button(lbl, !locked, p, scale).on_click(move || {
                         app.with_mut(|s| {
                             if act_tid == "add_page" || act_tid.is_empty() {
-                                s.create_page("Untitled", None, BlockDoc::with_empty_paragraph());
+                                s.create_page("", None, BlockDoc::with_empty_paragraph());
                             } else {
                                 s.navigate(Route::Page(act_tid.clone()));
                             }

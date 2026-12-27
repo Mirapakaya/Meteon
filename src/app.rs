@@ -17,6 +17,7 @@ use crate::{
         tools::{
             calendar_screen, canvas_screen, files_screen, flashcards_screen, graph_screen,
             journal_screen, quick_capture_screen, simple_tool_screen, tasks_screen,
+            workspaces_screen,
         },
     },
 };
@@ -333,14 +334,7 @@ pub fn app() {
                                             );
                                         }
                                         Route::VaultManager => {
-                                            simple_tool_screen(
-                                                state,
-                                                "Workspaces".into(),
-                                                icons::FOLDER_OPEN,
-                                                "Manage local vault folders on this device.".into(),
-                                                p,
-                                                scale,
-                                            );
+                                            workspaces_screen(state, p, scale);
                                         }
                                         Route::ImportExport => {
                                             simple_tool_screen(

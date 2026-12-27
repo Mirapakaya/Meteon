@@ -13,10 +13,10 @@ on:
         required: false
         default: false
       release_tag:
-        description: "GitHub Release tag to create or update (e.g. v4.0.0-alpha.3)"
+        description: "GitHub Release tag to create or update (e.g. v4.0.0-alpha.4)"
         type: string
         required: false
-        default: "v4.0.0-alpha.3"
+        default: "v4.0.0-alpha.4"
 
 permissions:
   contents: write
@@ -47,7 +47,7 @@ jobs:
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_apk == true) }}
     runs-on: ubuntu-latest
     env:
-      RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-alpha.3' }}
+      RELEASE_TAG: ${{ inputs.release_tag || 'v4.0.0-alpha.4' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -265,25 +265,25 @@ jobs:
             shot p1-05-new-menu
             adb shell input tap 790 1965; sleep 2.4
             # Phase 2: test auto_focus typing directly into newly mounted title editor!
-            adb shell input text "Phase2Title"; sleep 1.2
-            shot p2-01-new-page-typed
-            # Tap Insert (+) inside KeyboardToolbar (scrollable 34-block sheet)
-            adb shell input tap 70 2270; sleep 1.5
-            shot p2-02-insert-blocks
-            # Dismiss Insert block via scrim above sheet
-            adb shell input tap 540 500; sleep 1.4
-            # Tap Format & Color (3rd icon: +, (+), T)
-            adb shell input tap 285 2270; sleep 1.4
-            shot p2-03-format-color
-            adb shell input tap 540 500; sleep 1.4
-            # Tap Block actions (4th icon: ...)
-            adb shell input tap 390 2270; sleep 1.4
-            shot p2-04-block-actions
-            adb shell input tap 540 500; sleep 1.4
-            # Tap Page actions (...) in top-right bar (Font, Small text, Full width, no toast overlap!)
+            adb shell input text "FreshNote"; sleep 1.2
+            shot p3-01-fresh-page
+            # Dismiss soft keyboard so top bar & sheet taps are exact
+            adb shell input keyevent 111; sleep 1.0
+            # Tap Page actions (...) -> Move to Trash
             adb shell input tap 995 210; sleep 1.5
-            shot p2-05-page-actions
-            adb shell input tap 540 500; sleep 1.4
+            adb shell input tap 400 1055; sleep 1.8
+            shot p3-02-after-trash
+            dump_vault "after-trash"
+            # Open Workspace Menu (top-left Avatar A) -> Trash
+            adb shell input tap 95 210; sleep 1.4
+            adb shell input tap 260 610; sleep 1.8
+            shot p3-03-trash
+            # Restore FreshNote from Trash (Restore text action on first row)
+            adb shell input tap 820 430; sleep 1.6
+            shot p3-04-trash-after-restore
+            dump_vault "after-restore"
+            # Back to Home
+            adb shell input tap 70 210; sleep 1.5
             # Force-stop and relaunch to confirm persistence on disk
             sleep 1.2
             dump_vault "before-forcestop"
@@ -302,6 +302,12 @@ jobs:
             adb shell am start -W -n org.phireox.meteon/com.tessera.TesseraGameActivity || true
             sleep 6.0
             shot s06-home-light
+            # Capture Inbox (verifies subtitle row padding fix)
+            adb shell input tap 675 210; sleep 1.6; shot s43-inbox
+            adb shell input tap 260 210; sleep 1.4
+            # Capture Search (privacy-safe index & snippets)
+            adb shell input tap 105 2240; sleep 1.6; shot s09-search
+            adb shell input tap 975 2240; sleep 1.4
             adb shell input tap 230 640; sleep 1.8; shot s11-page
             adb shell input tap 70 2270; sleep 1.4; shot s13-block-menu
             adb shell input tap 540 600; sleep 1.2

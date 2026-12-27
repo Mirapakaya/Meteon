@@ -151,6 +151,13 @@ pub struct AppState {
     pub active_tab_by_block: BTreeMap<String, usize>,
     pub editor_trigger: Option<commands::EditorTrigger>,
     pub attachments: Vec<meteon_core::assets::AttachmentMeta>,
+    pub preview_snapshot_id: Option<String>,
+    pub comment_filter: usize,
+    pub comment_reply_to: Option<String>,
+    pub comment_reply_draft: String,
+    pub new_ws_name: String,
+    pub ws_rename_draft: String,
+    pub ws_delete_confirm: String,
 }
 
 #[allow(dead_code)]
@@ -338,6 +345,13 @@ impl AppState {
             active_tab_by_block: BTreeMap::new(),
             editor_trigger: None,
             attachments: snap.attachments,
+            preview_snapshot_id: None,
+            comment_filter: 0,
+            comment_reply_to: None,
+            comment_reply_draft: String::new(),
+            new_ws_name: String::new(),
+            ws_rename_draft: String::new(),
+            ws_delete_confirm: String::new(),
         };
         if state.mindmaps.is_empty() {
             state
@@ -550,12 +564,13 @@ impl AppState {
     pub fn create_page(&mut self, title: &str, icon: Option<&str>, doc: BlockDoc) -> PageId {
         let now = now_unix();
         let id = format!("p-{}", Uuid::new_v4());
-        let safe_title = if title.trim().is_empty() {
-            "Untitled".to_string()
+        let safe_title = title.trim().to_string();
+        let file_stem = if safe_title.is_empty() {
+            "Untitled"
         } else {
-            title.trim().to_string()
+            safe_title.as_str()
         };
-        let safe_file = commands::unique_page_filename(&self.pages, &id, &safe_title);
+        let safe_file = commands::unique_page_filename(&self.pages, &id, file_stem);
         let page = PageMeta {
             id: id.clone(),
             parent_id: None,
@@ -717,8 +732,14 @@ impl AppState {
         if self.read_only_corrupt {
             return;
         }
+        let now = now_unix();
         if let Some(p) = self.pages.iter_mut().find(|p| p.id == page_id) {
-            p.updated_at = now_unix();
+            p.updated_at = now;
+        }
+        if let Some(p) = self.pages.iter().find(|p| p.id == page_id)
+            && let Some(doc) = self.docs.get(page_id)
+        {
+            commands::maybe_auto_snapshot(&mut self.snapshots, p, doc, now, 300);
         }
         let mut docs = BTreeMap::new();
         if let Some(doc) = self.docs.get(page_id) {
@@ -807,6 +828,8 @@ impl AppState {
                 quote: None,
                 created_at: now_unix(),
                 resolved: false,
+                block_id: None,
+                replies: Vec::new(),
             });
         }
         self.new_page_comment.clear();
@@ -936,6 +959,14 @@ impl AppState {
         self.workspaces_sheet_open = false;
         self.page_actions_open = false;
         self.block_menu_open = false;
+        self.block_actions_open = false;
+        self.active_tab_by_block.clear();
+        self.editor_trigger = None;
+        self.attachments = snap.attachments;
+        self.preview_snapshot_id = None;
+        self.comment_reply_to = None;
+        self.comment_reply_draft.clear();
+        self.ws_delete_confirm.clear();
         self.move_sheet_open = false;
         self.export_sheet_open = false;
         self.history_sheet_open = false;
@@ -2124,6 +2155,135 @@ impl AppState {
         self.editor_trigger = None;
         self.bump_block_rev(block_id);
         self.persist_page(page_id);
+    }
+
+    pub fn move_favorite_cmd(&mut self, page_id: &str, delta: i32) {
+        if commands::move_favorite_page(&mut self.pages, page_id, delta) {
+            self.persist_meta();
+        }
+    }
+
+    pub fn add_comment_cmd(&mut self, page_id: &str, body: &str) {
+        let author = if self.prefs.profile.display_name.trim().is_empty() {
+            "You".to_string()
+        } else {
+            self.prefs.profile.display_name.clone()
+        };
+        let bid = self.focused_block_id.clone();
+        match commands::add_page_comment(&mut self.pages, page_id, &author, body, bid, now_unix()) {
+            Ok(_) => {
+                self.new_page_comment.clear();
+                self.persist_meta();
+            }
+            Err(e) => self.toast = Some(e.0),
+        }
+    }
+
+    pub fn reply_comment_cmd(&mut self, page_id: &str, comment_id: &str, body: &str) {
+        let author = if self.prefs.profile.display_name.trim().is_empty() {
+            "You".to_string()
+        } else {
+            self.prefs.profile.display_name.clone()
+        };
+        match commands::reply_to_comment(
+            &mut self.pages,
+            page_id,
+            comment_id,
+            &author,
+            body,
+            now_unix(),
+        ) {
+            Ok(()) => {
+                self.comment_reply_to = None;
+                self.comment_reply_draft.clear();
+                self.persist_meta();
+            }
+            Err(e) => self.toast = Some(e.0),
+        }
+    }
+
+    pub fn delete_comment_cmd(&mut self, page_id: &str, comment_id: &str) {
+        match commands::delete_comment(&mut self.pages, page_id, comment_id) {
+            Ok(()) => self.persist_meta(),
+            Err(e) => self.toast = Some(e.0),
+        }
+    }
+
+    pub fn toggle_comment_resolved_cmd(&mut self, page_id: &str, comment_id: &str, resolved: bool) {
+        match commands::set_comment_resolved(&mut self.pages, page_id, comment_id, resolved) {
+            Ok(()) => self.persist_meta(),
+            Err(e) => self.toast = Some(e.0),
+        }
+    }
+
+    pub fn create_local_workspace(&mut self, name: &str) {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            self.toast = Some("Enter a workspace name".into());
+            return;
+        }
+        let slug: String = trimmed
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == ' ')
+            .collect::<String>()
+            .trim()
+            .replace(' ', "-")
+            .to_lowercase();
+        let slug = if slug.is_empty() {
+            format!("ws-{}", &Uuid::new_v4().to_string()[..6])
+        } else {
+            slug
+        };
+        let target = self.config_dir.join(format!("vault-{slug}"));
+        if let Err(e) = std::fs::create_dir_all(&target) {
+            self.toast = Some(format!("Could not create workspace: {e}"));
+            return;
+        }
+        self.new_ws_name.clear();
+        self.switch_vault(target);
+        self.prefs.profile.workspace_name = trimmed.to_string();
+        self.onboarding_complete = true;
+        self.onboarding_step = 0;
+        self.persist_meta();
+        self.flush_saves();
+        self.toast = Some(format!("Created workspace '{trimmed}'"));
+    }
+
+    pub fn rename_active_workspace(&mut self, name: &str) {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            self.toast = Some("Workspace name cannot be empty".into());
+            return;
+        }
+        self.prefs.profile.workspace_name = trimmed.to_string();
+        self.ws_rename_draft.clear();
+        self.persist_meta();
+        self.toast = Some("Workspace renamed".into());
+    }
+
+    pub fn delete_active_workspace_confirmed(&mut self) {
+        let name = self.prefs.profile.workspace_name.clone();
+        let total = self.registry.recent_vaults.len();
+        if let Err(e) = commands::can_delete_workspace(&name, &self.ws_delete_confirm, total) {
+            self.toast = Some(e.0);
+            return;
+        }
+        let victim = self.vault_dir.clone();
+        let Some(next) = self
+            .registry
+            .recent_vaults
+            .iter()
+            .find(|p| **p != victim && p.is_dir())
+            .cloned()
+        else {
+            self.toast = Some("No fallback workspace found".into());
+            return;
+        };
+        self.registry.recent_vaults.retain(|p| *p != victim);
+        self.ws_delete_confirm.clear();
+        let _ = std::fs::remove_dir_all(&victim);
+        self.switch_vault(next);
+        self.toast = Some(format!("Deleted workspace '{name}'"));
     }
 
     pub fn seed_debug_vault(&mut self) {

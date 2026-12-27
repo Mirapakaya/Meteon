@@ -692,3 +692,177 @@ pub fn quick_capture_screen(app: State<AppState>, p: Palette, scale: f32) {
             });
         });
 }
+
+#[tessera]
+pub fn workspaces_screen(app: State<AppState>, p: Palette, scale: f32) {
+    let (active_dir, active_name, vaults, new_name, rename_draft, del_confirm) = app.with(|s| {
+        (
+            s.vault_dir.clone(),
+            s.prefs.profile.workspace_name.clone(),
+            s.registry.recent_vaults.clone(),
+            s.new_ws_name.clone(),
+            s.ws_rename_draft.clone(),
+            s.ws_delete_confirm.clone(),
+        )
+    });
+    let _ = lazy_column()
+        .cross_axis_alignment(CrossAxisAlignment::Start)
+        .scrollbar_behavior(ScrollBarBehavior::Hidden)
+        .modifier(Modifier::new().fill_max_size())
+        .content_padding(EDGE)
+        .item_spacing(SPACE_12)
+        .item(move || {
+            tool_header("Workspaces".into(), app, p, scale);
+        })
+        .item(move || {
+            let active_dir = active_dir.clone();
+            let active_name = active_name.clone();
+            let vaults = vaults.clone();
+            txt("Local vaults".into(), FS_SECTION, 600, p.text_muted, scale)
+                .family("Inter")
+                .single_line(true);
+            spacer().modifier(Modifier::new().height(SPACE_6));
+            grouped_list(p).children(move || {
+                let len = vaults.len();
+                for (idx, vpath) in vaults.iter().cloned().enumerate() {
+                    let is_act = vpath == active_dir;
+                    let lbl = if is_act {
+                        active_name.clone()
+                    } else {
+                        vpath
+                            .file_name()
+                            .map(|n| n.to_string_lossy().to_string())
+                            .unwrap_or_else(|| "Vault".into())
+                    };
+                    let vp = vpath.clone();
+                    list_row(lbl, false, false, idx + 1 < len, p, scale)
+                        .subtitle(if is_act {
+                            "Active workspace".into()
+                        } else {
+                            "Tap to switch".into()
+                        })
+                        .leading_svg(if is_act { icons::CHECK } else { icons::FOLDER })
+                        .on_click(move || {
+                            if !is_act {
+                                app.with_mut(|s| s.switch_vault(vp.clone()));
+                            }
+                        });
+                }
+            });
+        })
+        .item(move || {
+            let rename_draft = rename_draft.clone();
+            txt(
+                "Rename active workspace".into(),
+                FS_SECTION,
+                600,
+                p.text_muted,
+                scale,
+            )
+            .family("Inter")
+            .single_line(true);
+            spacer().modifier(Modifier::new().height(SPACE_6));
+            clean_input(
+                rename_draft.clone(),
+                "New workspace name…".into(),
+                false,
+                true,
+                false,
+                FS_BODY,
+                p,
+                scale,
+            )
+            .family("Inter")
+            .on_change(move |v: String| {
+                app.with_mut(|s| s.ws_rename_draft = v.clone());
+                v
+            });
+            spacer().modifier(Modifier::new().height(SPACE_6));
+            compact_pill_button(
+                "Save name".into(),
+                !rename_draft.trim().is_empty(),
+                p,
+                scale,
+            )
+            .on_click(move || {
+                app.with_mut(|s| {
+                    let n = s.ws_rename_draft.clone();
+                    s.rename_active_workspace(&n);
+                })
+            });
+        })
+        .item(move || {
+            let new_name = new_name.clone();
+            txt(
+                "Create workspace".into(),
+                FS_SECTION,
+                600,
+                p.text_muted,
+                scale,
+            )
+            .family("Inter")
+            .single_line(true);
+            spacer().modifier(Modifier::new().height(SPACE_6));
+            clean_input(
+                new_name.clone(),
+                "Workspace name…".into(),
+                false,
+                true,
+                false,
+                FS_BODY,
+                p,
+                scale,
+            )
+            .family("Inter")
+            .on_change(move |v: String| {
+                app.with_mut(|s| s.new_ws_name = v.clone());
+                v
+            });
+            spacer().modifier(Modifier::new().height(SPACE_6));
+            primary_button(
+                "Create & switch".into(),
+                !new_name.trim().is_empty(),
+                p,
+                scale,
+            )
+            .on_click(move || {
+                app.with_mut(|s| {
+                    let n = s.new_ws_name.clone();
+                    s.create_local_workspace(&n);
+                })
+            });
+        })
+        .item(move || {
+            let del_confirm = del_confirm.clone();
+            txt(
+                "Delete active workspace".into(),
+                FS_SECTION,
+                600,
+                p.danger,
+                scale,
+            )
+            .family("Inter")
+            .single_line(true);
+            spacer().modifier(Modifier::new().height(SPACE_6));
+            clean_input(
+                del_confirm,
+                "Type exact workspace name…".into(),
+                false,
+                true,
+                false,
+                FS_BODY,
+                p,
+                scale,
+            )
+            .family("Inter")
+            .on_change(move |v: String| {
+                app.with_mut(|s| s.ws_delete_confirm = v.clone());
+                v
+            });
+            spacer().modifier(Modifier::new().height(SPACE_6));
+            destructive_button("Delete workspace".into(), p, scale).on_click(move || {
+                app.with_mut(|s| s.delete_active_workspace_confirmed());
+            });
+            spacer().modifier(Modifier::new().height(SPACE_24));
+        });
+}

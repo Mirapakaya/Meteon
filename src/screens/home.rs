@@ -4,7 +4,11 @@ use crate::app_state::AppState;
 use crate::components::*;
 use crate::design::icons;
 use crate::design::tokens::*;
-use meteon_core::{Route, SettingsTab, editor::BlockDoc};
+use meteon_core::{
+    Route, SettingsTab,
+    commands::{flatten_page_tree, recent_pages},
+    editor::BlockDoc,
+};
 use tessera_components::md3::scrollable::ScrollBarBehavior;
 use tessera_components::{
     alignment::{Alignment, CrossAxisAlignment},
@@ -19,10 +23,8 @@ use tessera_ui::{Color, Dp, Modifier, State, tessera};
 type PageRow = (String, String, Option<String>, Option<String>, bool);
 
 fn sorted_live_pages(s: &AppState) -> Vec<PageRow> {
-    let mut live: Vec<_> = s
-        .pages
-        .iter()
-        .filter(|pg| pg.is_live())
+    recent_pages(&s.pages, 12)
+        .into_iter()
         .map(|pg| {
             (
                 pg.id.clone(),
@@ -30,18 +32,26 @@ fn sorted_live_pages(s: &AppState) -> Vec<PageRow> {
                 pg.icon.clone(),
                 pg.parent_id.clone(),
                 pg.favorite,
-                pg.order,
-                pg.updated_at,
             )
         })
+        .collect()
+}
+
+fn sorted_favorites(s: &AppState) -> Vec<(String, String, Option<String>)> {
+    let mut favs: Vec<_> = s
+        .pages
+        .iter()
+        .filter(|pg| pg.is_live() && pg.favorite)
         .collect();
-    if s.home_sort_manual {
-        live.sort_by_key(|x| x.5);
-    } else {
-        live.sort_by_key(|x| std::cmp::Reverse(x.6));
-    }
-    live.into_iter()
-        .map(|(a, b, c, d, e, _, _)| (a, b, c, d, e))
+    favs.sort_by_key(|pg| (pg.order, pg.display_title()));
+    favs.into_iter()
+        .map(|pg| {
+            (
+                pg.id.clone(),
+                pg.display_title().to_string(),
+                pg.icon.clone(),
+            )
+        })
         .collect()
 }
 
@@ -101,31 +111,68 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
             }
         })
         .item(move || {
-            let (fav_open, favs) = app.with(|s| {
-                let f: Vec<_> = sorted_live_pages(s).into_iter().filter(|x| x.4).collect();
-                (s.home_favorites_open, f)
-            });
+            let (fav_open, favs) = app.with(|s| (s.home_favorites_open, sorted_favorites(s)));
             if !favs.is_empty() {
                 column()
                     .modifier(Modifier::new().fill_max_width())
                     .children(move || {
-                        let favs = app.with(|s| {
-                            sorted_live_pages(s)
-                                .into_iter()
-                                .filter(|x| x.4)
-                                .collect::<Vec<_>>()
-                        });
+                        let favs = app.with(sorted_favorites);
+                        let fav_len = favs.len();
                         section_header("Favorites".into(), p, scale)
                             .expanded(fav_open)
                             .on_toggle(move || {
                                 app.with_mut(|s| s.home_favorites_open = !s.home_favorites_open)
                             });
                         if fav_open {
-                            for (id, title, em, _, _) in favs {
-                                tree_row(title, 0, false, false, p, scale)
-                                    .emoji_optional(em)
-                                    .on_open(move || {
-                                        app.with_mut(|s| s.navigate(Route::Page(id.clone())))
+                            for (idx, (id, title, em)) in favs.into_iter().enumerate() {
+                                let id_o = id.clone();
+                                let id_u = id.clone();
+                                let id_d = id.clone();
+                                row()
+                                    .modifier(Modifier::new().fill_max_width())
+                                    .cross_axis_alignment(CrossAxisAlignment::Center)
+                                    .children(move || {
+                                        let id_o = id_o.clone();
+                                        let id_u = id_u.clone();
+                                        let id_d = id_d.clone();
+                                        let title = title.clone();
+                                        let em = em.clone();
+                                        row().modifier(Modifier::new().weight(1.0)).children(
+                                            move || {
+                                                let id_o = id_o.clone();
+                                                tree_row(title.clone(), 0, false, false, p, scale)
+                                                    .emoji_optional(em.clone())
+                                                    .on_open(move || {
+                                                        app.with_mut(|s| {
+                                                            s.navigate(Route::Page(id_o.clone()))
+                                                        })
+                                                    });
+                                            },
+                                        );
+                                        if fav_len > 1 && idx > 0 {
+                                            ghost_icon(
+                                                icons::ARROW_UP,
+                                                p.text_muted,
+                                                "Move up".into(),
+                                            )
+                                            .on_click(
+                                                move || {
+                                                    app.with_mut(|s| s.move_favorite_cmd(&id_u, -1))
+                                                },
+                                            );
+                                        }
+                                        if fav_len > 1 && idx + 1 < fav_len {
+                                            ghost_icon(
+                                                icons::ARROW_DOWN,
+                                                p.text_muted,
+                                                "Move down".into(),
+                                            )
+                                            .on_click(
+                                                move || {
+                                                    app.with_mut(|s| s.move_favorite_cmd(&id_d, 1))
+                                                },
+                                            );
+                                        }
                                     });
                             }
                         }
@@ -136,11 +183,10 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
             column()
                 .modifier(Modifier::new().fill_max_width())
                 .children(move || {
-                    let (priv_open, tree_pages, expanded_ids, first_db) = app.with(|s| {
+                    let (priv_open, flat_tree, first_db) = app.with(|s| {
                         (
                             s.home_private_open,
-                            sorted_live_pages(s),
-                            s.expanded_tree_ids.clone(),
+                            flatten_page_tree(&s.pages, &s.expanded_tree_ids, s.home_sort_manual),
                             s.databases.first().map(|d| (d.id.clone(), d.name.clone())),
                         )
                     });
@@ -153,7 +199,7 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                             app.with_mut(|s| s.home_sort_menu_open = !s.home_sort_menu_open)
                         });
                     if priv_open {
-                        if tree_pages.is_empty() {
+                        if flat_tree.is_empty() {
                             column()
                                 .modifier(
                                     Modifier::new()
@@ -170,7 +216,7 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                                             .on_click(move || {
                                                 app.with_mut(|s| {
                                                     s.create_page(
-                                                        "Untitled",
+                                                        "",
                                                         None,
                                                         BlockDoc::with_empty_paragraph(),
                                                     );
@@ -191,38 +237,22 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                                     });
                                 });
                         } else {
-                            let roots: Vec<_> = tree_pages
-                                .iter()
-                                .filter(|x| x.3.is_none())
-                                .cloned()
-                                .collect();
-                            for (id, title, em, _, _) in roots {
-                                let children: Vec<_> = tree_pages
-                                    .iter()
-                                    .filter(|x| x.3.as_deref() == Some(id.as_str()))
-                                    .cloned()
-                                    .collect();
-                                let has_ch = !children.is_empty();
-                                let is_exp = expanded_ids.contains(&id);
-                                let id_t = id.clone();
-                                let id_o = id.clone();
-                                tree_row(title, 0, has_ch, is_exp, p, scale)
-                                    .emoji_optional(em)
-                                    .on_toggle(move || app.with_mut(|s| s.toggle_tree_node(&id_t)))
-                                    .on_open(move || {
-                                        app.with_mut(|s| s.navigate(Route::Page(id_o.clone())))
-                                    });
-                                if is_exp {
-                                    for (cid, ctitle, cem, _, _) in children {
-                                        tree_row(ctitle, 1, false, false, p, scale)
-                                            .emoji_optional(cem)
-                                            .on_open(move || {
-                                                app.with_mut(|s| {
-                                                    s.navigate(Route::Page(cid.clone()))
-                                                })
-                                            });
-                                    }
-                                }
+                            for item in flat_tree {
+                                let id_t = item.id.clone();
+                                let id_o = item.id;
+                                tree_row(
+                                    item.title,
+                                    item.depth,
+                                    item.has_children,
+                                    item.expanded,
+                                    p,
+                                    scale,
+                                )
+                                .emoji_optional(item.icon)
+                                .on_toggle(move || app.with_mut(|s| s.toggle_tree_node(&id_t)))
+                                .on_open(move || {
+                                    app.with_mut(|s| s.navigate(Route::Page(id_o.clone())))
+                                });
                             }
                         }
                         if let Some((db_id, db_title)) = first_db {
@@ -291,7 +321,7 @@ pub fn home_overlays(app: State<AppState>, p: Palette, scale: f32) {
                     .on_click(move || {
                         app.with_mut(|s| {
                             s.new_menu_open = false;
-                            s.create_page("Untitled", None, BlockDoc::with_empty_paragraph());
+                            s.create_page("", None, BlockDoc::with_empty_paragraph());
                         });
                     });
                 list_row("Chat".into(), false, false, false, p, scale)
@@ -378,11 +408,38 @@ pub fn home_overlays(app: State<AppState>, p: Palette, scale: f32) {
             .on_dismiss(move || app.with_mut(|s| s.workspaces_sheet_open = false))
             .children(move || {
                 grouped_list(p).children(move || {
-                    let ws = app.with(|s| s.prefs.profile.workspace_name.clone());
-                    list_row(ws, false, false, true, p, scale)
-                        .subtitle("Local vault".into())
-                        .leading_svg(icons::CHECK);
-                    list_row("New workspace".into(), true, false, false, p, scale)
+                    let (active_dir, active_name, vaults) = app.with(|s| {
+                        (
+                            s.vault_dir.clone(),
+                            s.prefs.profile.workspace_name.clone(),
+                            s.registry.recent_vaults.clone(),
+                        )
+                    });
+                    for vpath in vaults {
+                        let is_act = vpath == active_dir;
+                        let lbl = if is_act {
+                            active_name.clone()
+                        } else {
+                            vpath
+                                .file_name()
+                                .map(|n| n.to_string_lossy().to_string())
+                                .unwrap_or_else(|| "Vault".into())
+                        };
+                        let vp = vpath.clone();
+                        list_row(lbl, false, false, true, p, scale)
+                            .subtitle(if is_act {
+                                "Active local vault".into()
+                            } else {
+                                "Local vault".into()
+                            })
+                            .leading_svg(if is_act { icons::CHECK } else { icons::FOLDER })
+                            .on_click(move || {
+                                if !is_act {
+                                    app.with_mut(|s| s.switch_vault(vp.clone()));
+                                }
+                            });
+                    }
+                    list_row("Manage workspaces".into(), true, false, false, p, scale)
                         .leading_svg(icons::PLUS)
                         .on_click(move || {
                             app.with_mut(|s| {
@@ -390,6 +447,29 @@ pub fn home_overlays(app: State<AppState>, p: Palette, scale: f32) {
                                 s.navigate(Route::VaultManager);
                             });
                         });
+                });
+                spacer().modifier(Modifier::new().height(SPACE_16));
+            });
+    }
+
+    if app.with(|s| s.help_sheet_open) {
+        bottom_sheet(p, scale)
+            .title("Help & shortcuts".into())
+            .on_dismiss(move || app.with_mut(|s| s.help_sheet_open = false))
+            .children(move || {
+                grouped_list(p).children(move || {
+                    list_row("Block shortcuts".into(), false, false, true, p, scale)
+                        .subtitle("# .. ####, -, 1., [], [x], >, ---, ```".into())
+                        .leading_svg(icons::TYPE_ICON);
+                    list_row("Inline triggers".into(), false, false, true, p, scale)
+                        .subtitle("/ commands · @ date · [[ page link".into())
+                        .leading_svg(icons::AT_SIGN);
+                    list_row("Search syntax".into(), false, false, true, p, scale)
+                        .subtitle("#tag filter · -word exclude".into())
+                        .leading_svg(icons::SEARCH);
+                    list_row("Privacy".into(), false, false, false, p, scale)
+                        .subtitle("Local Markdown only · locked content never indexed".into())
+                        .leading_svg(icons::SHIELD);
                 });
                 spacer().modifier(Modifier::new().height(SPACE_16));
             });

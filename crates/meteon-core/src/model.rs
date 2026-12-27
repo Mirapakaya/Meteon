@@ -185,6 +185,14 @@ impl Default for AppPreferences {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LocalCommentReply {
+    pub id: String,
+    pub author: String,
+    pub body: String,
+    pub created_at: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LocalComment {
     pub id: String,
@@ -193,6 +201,10 @@ pub struct LocalComment {
     pub quote: Option<String>,
     pub created_at: i64,
     pub resolved: bool,
+    #[serde(default)]
+    pub block_id: Option<String>,
+    #[serde(default)]
+    pub replies: Vec<LocalCommentReply>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

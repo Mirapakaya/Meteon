@@ -6,7 +6,7 @@ use crate::components::*;
 use crate::design::icons;
 use crate::design::tokens::*;
 use meteon_core::{
-    LocalComment, ReadingFont,
+    ReadingFont,
     templates::{TemplateCategory, builtin_templates},
 };
 use tessera_components::{
@@ -451,36 +451,106 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
         let pid = page_id.clone();
         bottom_sheet(p, scale)
             .title("Version history".into())
-            .on_dismiss(move || app.with_mut(|s| s.history_sheet_open = false))
+            .on_dismiss(move || {
+                app.with_mut(|s| {
+                    s.history_sheet_open = false;
+                    s.preview_snapshot_id = None;
+                })
+            })
             .children(move || {
                 let p_save = pid.clone();
                 let p_list = pid.clone();
                 primary_button("Save snapshot now".into(), true, p, scale)
                     .on_click(move || app.with_mut(|s| s.save_page_snapshot(&p_save)));
                 spacer().modifier(Modifier::new().height(SPACE_12));
-                let snaps = app.with(|s| s.snapshots.get(&p_list).cloned().unwrap_or_default());
+                let (snaps, preview_id) = app.with(|s| {
+                    (
+                        s.snapshots.get(&p_list).cloned().unwrap_or_default(),
+                        s.preview_snapshot_id.clone(),
+                    )
+                });
                 if snaps.is_empty() {
                     empty_state(
                         icons::CLOCK,
                         "No snapshots yet".into(),
-                        "Save a version before big edits.".into(),
+                        "Auto-saves every 5 min while editing.".into(),
                         p,
                         scale,
                     );
                 } else {
                     for sn in snaps.into_iter().rev().take(6) {
                         let p_res = p_list.clone();
-                        let sid = sn.id;
-                        list_row(sn.title, false, false, true, p, scale)
-                            .subtitle("Saved locally".into())
-                            .leading_svg(icons::ROTATE_CCW)
-                            .trailing_text("Restore".into())
+                        let sid = sn.id.clone();
+                        let sid_prev = sn.id.clone();
+                        let is_prev = preview_id.as_deref() == Some(sid.as_str());
+                        let label = if sn.title.trim().is_empty() {
+                            "Untitled".into()
+                        } else {
+                            sn.title.clone()
+                        };
+                        let preview_txt: String = sn.markdown.chars().take(180).collect();
+                        list_row(label, false, false, true, p, scale)
+                            .subtitle("Tap to preview".into())
+                            .leading_svg(icons::CLOCK)
+                            .trailing_text(if is_prev {
+                                "Hide".into()
+                            } else {
+                                "Preview".into()
+                            })
                             .on_click(move || {
                                 app.with_mut(|s| {
-                                    s.restore_page_snapshot(&p_res, &sid);
-                                    s.history_sheet_open = false;
+                                    s.preview_snapshot_id = if is_prev {
+                                        None
+                                    } else {
+                                        Some(sid_prev.clone())
+                                    };
                                 })
                             });
+                        if is_prev {
+                            hairline_card(p).children(move || {
+                                let p_res = p_res.clone();
+                                let sid = sid.clone();
+                                let preview_txt = preview_txt.clone();
+                                column()
+                                    .modifier(
+                                        Modifier::new().fill_max_width().padding_all(SPACE_12),
+                                    )
+                                    .children(move || {
+                                        let p_res = p_res.clone();
+                                        let sid = sid.clone();
+                                        txt(
+                                            if preview_txt.trim().is_empty() {
+                                                "(Empty page)".into()
+                                            } else {
+                                                preview_txt.clone()
+                                            },
+                                            FS_CAPTION,
+                                            400,
+                                            p.text_muted,
+                                            scale,
+                                        )
+                                        .family("JetBrains Mono")
+                                        .single_line(false);
+                                        spacer().modifier(Modifier::new().height(SPACE_8));
+                                        compact_pill_button(
+                                            "Restore this version".into(),
+                                            true,
+                                            p,
+                                            scale,
+                                        )
+                                        .on_click(
+                                            move || {
+                                                app.with_mut(|s| {
+                                                    s.restore_page_snapshot(&p_res, &sid);
+                                                    s.preview_snapshot_id = None;
+                                                    s.history_sheet_open = false;
+                                                })
+                                            },
+                                        );
+                                    });
+                            });
+                            spacer().modifier(Modifier::new().height(SPACE_8));
+                        }
                     }
                 }
             });
@@ -488,32 +558,176 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
 
     if app.with(|s| s.comments_sheet_open) {
         let pid = page_id.clone();
-        let count = app.with(|s| {
-            s.pages
+        let (count, cfilter, reply_to) = app.with(|s| {
+            let n = s
+                .pages
                 .iter()
                 .find(|x| x.id == pid)
                 .map(|m| m.comments.len())
-                .unwrap_or(0)
+                .unwrap_or(0);
+            (n, s.comment_filter, s.comment_reply_to.clone())
         });
         bottom_sheet(p, scale)
             .title(format!("Comments ({count})"))
-            .on_dismiss(move || app.with_mut(|s| s.comments_sheet_open = false))
+            .on_dismiss(move || {
+                app.with_mut(|s| {
+                    s.comments_sheet_open = false;
+                    s.comment_reply_to = None;
+                })
+            })
             .children(move || {
                 let p_c = pid.clone();
                 let p_post = pid.clone();
-                let comments = app.with(|s| {
+                let reply_to = reply_to.clone();
+                row()
+                    .modifier(Modifier::new().fill_max_width())
+                    .children(move || {
+                        for (idx, lbl) in ["Open", "Resolved", "All"].iter().enumerate() {
+                            chip((*lbl).into(), cfilter == idx, p, scale)
+                                .on_click(move || app.with_mut(|s| s.comment_filter = idx));
+                            spacer().modifier(Modifier::new().width(SPACE_6));
+                        }
+                    });
+                spacer().modifier(Modifier::new().height(SPACE_8));
+                let comments: Vec<_> = app.with(|s| {
                     s.pages
                         .iter()
                         .find(|x| x.id == p_c)
-                        .map(|m| m.comments.clone())
+                        .map(|m| {
+                            m.comments
+                                .iter()
+                                .filter(|c| match cfilter {
+                                    0 => !c.resolved,
+                                    1 => c.resolved,
+                                    _ => true,
+                                })
+                                .cloned()
+                                .collect()
+                        })
                         .unwrap_or_default()
                 });
                 for c in comments.into_iter().rev().take(6) {
-                    list_row(c.body, false, false, true, p, scale)
-                        .subtitle(c.author)
-                        .leading_svg(icons::MESSAGE_CIRCLE);
+                    let cid_res = c.id.clone();
+                    let cid_rep = c.id.clone();
+                    let cid_del = c.id.clone();
+                    let cid_sub = c.id.clone();
+                    let p_r = p_c.clone();
+                    let p_d = p_c.clone();
+                    let p_rep = p_c.clone();
+                    let is_rep = reply_to.as_deref() == Some(c.id.as_str());
+                    let resolved = c.resolved;
+                    let replies = c.replies.clone();
+                    let body = c.body.clone();
+                    let author = c.author.clone();
+                    hairline_card(p).children(move || {
+                        let cid_res = cid_res.clone();
+                        let cid_rep = cid_rep.clone();
+                        let cid_del = cid_del.clone();
+                        let cid_sub = cid_sub.clone();
+                        let p_r = p_r.clone();
+                        let p_d = p_d.clone();
+                        let p_rep = p_rep.clone();
+                        let body = body.clone();
+                        let author = author.clone();
+                        let replies = replies.clone();
+                        column()
+                            .modifier(Modifier::new().fill_max_width().padding_all(SPACE_12))
+                            .children(move || {
+                                let cid_res = cid_res.clone();
+                                let cid_rep = cid_rep.clone();
+                                let cid_del = cid_del.clone();
+                                let cid_sub = cid_sub.clone();
+                                let p_r = p_r.clone();
+                                let p_d = p_d.clone();
+                                let p_rep = p_rep.clone();
+                                txt(author.clone(), FS_CAPTION, 600, p.text_muted, scale)
+                                    .family("Inter")
+                                    .single_line(true);
+                                spacer().modifier(Modifier::new().height(SPACE_2));
+                                txt(body.clone(), FS_BODY, 400, p.text, scale)
+                                    .family("Inter")
+                                    .single_line(false);
+                                for r in replies.clone() {
+                                    spacer().modifier(Modifier::new().height(SPACE_4));
+                                    txt(
+                                        format!("↳ {}: {}", r.author, r.body),
+                                        FS_CAPTION,
+                                        400,
+                                        p.text_muted,
+                                        scale,
+                                    )
+                                    .family("Inter")
+                                    .single_line(false);
+                                }
+                                spacer().modifier(Modifier::new().height(SPACE_6));
+                                row().children(move || {
+                                    let cid_res = cid_res.clone();
+                                    let cid_rep = cid_rep.clone();
+                                    let cid_del = cid_del.clone();
+                                    let p_r = p_r.clone();
+                                    let p_d = p_d.clone();
+                                    text_action("Reply".into(), p.accent, scale).on_click(
+                                        move || {
+                                            app.with_mut(|s| {
+                                                s.comment_reply_to = Some(cid_rep.clone());
+                                            })
+                                        },
+                                    );
+                                    spacer().modifier(Modifier::new().width(SPACE_12));
+                                    text_action(
+                                        if resolved {
+                                            "Reopen".into()
+                                        } else {
+                                            "Resolve".into()
+                                        },
+                                        p.text_muted,
+                                        scale,
+                                    )
+                                    .on_click(move || {
+                                        app.with_mut(|s| {
+                                            s.toggle_comment_resolved_cmd(&p_r, &cid_res, !resolved)
+                                        })
+                                    });
+                                    spacer().modifier(Modifier::new().width(SPACE_12));
+                                    text_action("Delete".into(), p.danger, scale).on_click(
+                                        move || {
+                                            app.with_mut(|s| s.delete_comment_cmd(&p_d, &cid_del))
+                                        },
+                                    );
+                                });
+                                if is_rep {
+                                    spacer().modifier(Modifier::new().height(SPACE_6));
+                                    let rd = app.with(|s| s.comment_reply_draft.clone());
+                                    clean_input(
+                                        rd,
+                                        "Write a reply…".into(),
+                                        false,
+                                        true,
+                                        false,
+                                        FS_SECTION,
+                                        p,
+                                        scale,
+                                    )
+                                    .family("Inter")
+                                    .on_change(
+                                        move |v: String| {
+                                            app.with_mut(|s| s.comment_reply_draft = v.clone());
+                                            v
+                                        },
+                                    );
+                                    spacer().modifier(Modifier::new().height(SPACE_4));
+                                    compact_pill_button("Send reply".into(), true, p, scale)
+                                        .on_click(move || {
+                                            app.with_mut(|s| {
+                                                let txt = s.comment_reply_draft.clone();
+                                                s.reply_comment_cmd(&p_rep, &cid_sub, &txt);
+                                            })
+                                        });
+                                }
+                            });
+                    });
+                    spacer().modifier(Modifier::new().height(SPACE_8));
                 }
-                spacer().modifier(Modifier::new().height(SPACE_8));
                 let draft = app.with(|s| s.new_page_comment.clone());
                 clean_input(
                     draft,
@@ -533,25 +747,8 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                 spacer().modifier(Modifier::new().height(SPACE_8));
                 primary_button("Post comment".into(), true, p, scale).on_click(move || {
                     app.with_mut(|s| {
-                        let body = s.new_page_comment.trim().to_string();
-                        if !body.is_empty()
-                            && let Some(m) = s.pages.iter_mut().find(|x| x.id == p_post)
-                        {
-                            m.comments.push(LocalComment {
-                                id: uuid::Uuid::new_v4().to_string(),
-                                author: if s.prefs.profile.display_name.is_empty() {
-                                    "You".into()
-                                } else {
-                                    s.prefs.profile.display_name.clone()
-                                },
-                                body,
-                                quote: None,
-                                created_at: meteon_core::clock::now_unix(),
-                                resolved: false,
-                            });
-                            s.new_page_comment.clear();
-                            s.persist_workspace();
-                        }
+                        let body = s.new_page_comment.clone();
+                        s.add_comment_cmd(&p_post, &body);
                     })
                 });
             });

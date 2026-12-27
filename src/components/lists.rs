@@ -106,8 +106,13 @@ pub fn list_row(
             let subtitle = subtitle.clone();
             let leading_emoji = leading_emoji.clone();
             let trailing_text = trailing_text.clone();
+            let row_h = if subtitle.is_some() {
+                Dp(62.0)
+            } else {
+                TOUCH_MIN
+            };
             let mut s = surface()
-                .modifier(Modifier::new().fill_max_width().height(TOUCH_MIN))
+                .modifier(Modifier::new().fill_max_width().height(row_h))
                 .style(SurfaceStyle::Filled {
                     color: Color::TRANSPARENT,
                 })
