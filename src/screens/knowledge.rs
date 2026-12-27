@@ -34,7 +34,7 @@ use tessera_components::{
     spacer::spacer,
 };
 use tessera_foundation::{modifier::ModifierExt as _, shape_def::Shape};
-use tessera_ui::{Color, Dp, Modifier, State, tessera};
+use tessera_ui::{Color, Dp, Modifier, RenderSlot, State, tessera};
 
 const SWATCH_HEXES: &[(&str, &str)] = &[
     ("Blue", "#2783DE"),
@@ -76,10 +76,9 @@ fn hex_color(hex: &str, fallback: Color) -> Color {
     )
 }
 
-fn place_at(x: f64, y: f64, child: impl Fn() + Send + Sync + 'static) {
-    let child = std::sync::Arc::new(child);
+#[tessera]
+fn place_at(x: f64, y: f64, child: Option<RenderSlot>) {
     column().modifier(Modifier::new()).children(move || {
-        let child = child.clone();
         if y > 0.0 {
             spacer().modifier(Modifier::new().height(Dp(y)));
         }
@@ -87,7 +86,9 @@ fn place_at(x: f64, y: f64, child: impl Fn() + Send + Sync + 'static) {
             if x > 0.0 {
                 spacer().modifier(Modifier::new().width(Dp(x)));
             }
-            child();
+            if let Some(c) = child {
+                c.render();
+            }
         });
     });
 }
@@ -179,7 +180,7 @@ fn canvas_card_widget(
     } else {
         p.page
     };
-    place_at(x, y, move || {
+    place_at(x, y).child(move || {
         let nid = nid.clone();
         let label = label.clone();
         let connect_src = connect_src.clone();
@@ -226,6 +227,7 @@ fn canvas_card_widget(
     });
 }
 
+#[tessera]
 fn draw_orthogonal_edge(x1: f64, y1: f64, x2: f64, y2: f64, color: Color) {
     let mid_x = (x1 + x2) * 0.5;
     let t = 2.0_f64;
@@ -244,17 +246,17 @@ fn draw_orthogonal_edge(x1: f64, y1: f64, x2: f64, y2: f64, color: Color) {
     } else {
         (x2, (mid_x - x2).max(t))
     };
-    place_at(h1x.max(0.0), (y1 - 1.0).max(0.0), move || {
+    place_at(h1x.max(0.0), (y1 - 1.0).max(0.0)).child(move || {
         surface()
             .modifier(Modifier::new().size(Dp(h1w), Dp(t)))
             .style(SurfaceStyle::Filled { color });
     });
-    place_at((mid_x - 1.0).max(0.0), vy.max(0.0), move || {
+    place_at((mid_x - 1.0).max(0.0), vy.max(0.0)).child(move || {
         surface()
             .modifier(Modifier::new().size(Dp(t), Dp(vh)))
             .style(SurfaceStyle::Filled { color });
     });
-    place_at(h2x.max(0.0), (y2 - 1.0).max(0.0), move || {
+    place_at(h2x.max(0.0), (y2 - 1.0).max(0.0)).child(move || {
         surface()
             .modifier(Modifier::new().size(Dp(h2w), Dp(t)))
             .style(SurfaceStyle::Filled { color });
@@ -1183,7 +1185,8 @@ pub fn graph_screen(app: State<AppState>, p: Palette, scale: f32) {
                                         place_at(
                                             (cx - 44.0).max(4.0) as f64,
                                             (cy - 16.0).max(4.0) as f64,
-                                            move || {
+                                        )
+                                        .child(move || {
                                                 let id_tap = id_tap.clone();
                                                 let lbl = lbl.clone();
                                                 surface()
