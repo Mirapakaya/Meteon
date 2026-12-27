@@ -371,7 +371,7 @@ pub fn settings_screen(app: State<AppState>, tab: SettingsTab, p: Palette, scale
                     SettingsTab::Vault => {
                         column().children(move || {
                             primary_button("Create local backup".into(), true, p, scale)
-                                .on_click(move || app.with_mut(|s| s.export_backup_now()));
+                                .on_click(move || app.with_mut(|s| s.export_backup_to_disk()));
                             spacer().modifier(Modifier::new().height(SPACE_12));
                             grouped_list(p).children(move || {
                                 list_row("Vault manager".into(), true, false, true, p, scale)

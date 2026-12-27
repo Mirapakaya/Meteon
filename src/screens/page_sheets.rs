@@ -360,7 +360,7 @@ pub fn page_sheets(app: State<AppState>, page_id: String, p: Palette, scale: f32
                         .on_click(move || {
                             app.with_mut(|s| {
                                 s.export_sheet_open = false;
-                                s.export_backup_now();
+                                s.export_backup_to_disk();
                             })
                         });
                     let p_exp_html = p_exp_html.clone();

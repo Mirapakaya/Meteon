@@ -209,7 +209,16 @@ jobs:
           dump_vault() {
             local label="$1"
             echo "===== VAULT DUMP: ${label} =====" >> emulator-vault-dump.txt
-            adb shell run-as org.phireox.meteon sh -c 'ls -laR files 2>&1; echo "--- workspace.json ---"; cat files/vault/workspace.json 2>&1; echo ""; echo "--- markdown files ---"; for f in files/vault/*.md; do [ -f "$f" ] && echo "### $f" && cat "$f" && echo ""; done; echo "--- block json files ---"; for f in files/vault/.meteon/blocks/*.json; do [ -f "$f" ] && echo "### $f" && cat "$f" && echo ""; done' >> emulator-vault-dump.txt 2>&1 || echo "run-as failed" >> emulator-vault-dump.txt
+            adb shell run-as org.phireox.meteon ls -laR files >> emulator-vault-dump.txt 2>&1 || true
+            echo "--- .meteon/workspace.json ---" >> emulator-vault-dump.txt
+            adb shell run-as org.phireox.meteon cat files/vault/.meteon/workspace.json >> emulator-vault-dump.txt 2>&1 || true
+            echo "" >> emulator-vault-dump.txt
+            echo "--- markdown files ---" >> emulator-vault-dump.txt
+            adb shell run-as org.phireox.meteon sh << 'RUNAS_EOF' >> emulator-vault-dump.txt 2>&1 || true
+          for f in files/vault/*.md; do [ -f "$f" ] && echo "### $f" && cat "$f" && echo ""; done
+          echo "--- block json files ---"
+          for f in files/vault/.meteon/blocks/*.json; do [ -f "$f" ] && echo "### $f" && cat "$f" && echo ""; done
+          RUNAS_EOF
             echo "" >> emulator-vault-dump.txt
           }
           trap capture_diag EXIT
@@ -254,18 +263,19 @@ jobs:
             # Open New menu -> create Page -> type title -> check toolbar & block menu
             adb shell input tap 975 2240; sleep 1.4
             shot p1-05-new-menu
-            adb shell input tap 790 1965; sleep 2.0
+            adb shell input tap 790 1965; sleep 2.2
+            # Capture newly opened page editor right away (do NOT press Back!)
             adb shell input text "Phase1Note"; sleep 1.0
-            adb shell input keyevent 4; sleep 1.2
             shot p1-06-new-page
-            # Tap Insert (+) inside updated KeyboardToolbar (first button on left edge)
-            adb shell input tap 80 2255; sleep 1.4
+            # Tap Insert (+) inside KeyboardToolbar (bottom bar left edge)
+            adb shell input tap 70 2270; sleep 1.5
             shot p1-07-block-menu
-            adb shell input tap 540 600; sleep 1.2
-            # Tap Page actions (...) -> capture & open Move to
-            adb shell input tap 995 210; sleep 1.4
+            # Dismiss Block menu via scrim above sheet
+            adb shell input tap 540 500; sleep 1.4
+            # Tap Page actions (...) in top-right bar
+            adb shell input tap 995 210; sleep 1.5
             shot p1-08-page-actions
-            adb shell input tap 540 600; sleep 1.2
+            adb shell input tap 540 500; sleep 1.4
             # Force-stop and relaunch to confirm persistence on disk
             sleep 1.2
             dump_vault "before-forcestop"
@@ -277,13 +287,15 @@ jobs:
 
             # --- PART B: SEEDED DEBUG CHECK (only in debug build via .meteon/seed-debug) ---
             adb shell pm clear org.phireox.meteon || true
-            adb shell run-as org.phireox.meteon sh -c 'mkdir -p files/vault/.meteon && touch files/vault/.meteon/seed-debug' || true
+            adb shell run-as org.phireox.meteon mkdir -p files/vault/.meteon || true
+            adb shell run-as org.phireox.meteon touch files/vault/.meteon/seed-debug || true
+            adb shell run-as org.phireox.meteon ls -la files/vault/.meteon || true
             adb shell cmd uimode night no || true
             adb shell am start -W -n org.phireox.meteon/com.tessera.TesseraGameActivity || true
             sleep 6.0
             shot s06-home-light
             adb shell input tap 230 640; sleep 1.8; shot s11-page
-            adb shell input tap 80 2255; sleep 1.4; shot s13-block-menu
+            adb shell input tap 70 2270; sleep 1.4; shot s13-block-menu
             adb shell input tap 540 600; sleep 1.2
             adb shell input tap 70 210; sleep 1.4
             # Cold-start dark mode check
