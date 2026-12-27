@@ -10,49 +10,50 @@ A private, offline-first workspace for notes, databases, tasks, journals, flashc
 
 Latest alpha build (`debug-signed-alpha` until production signing secrets are added to repository Actions secrets):
 
-- Release: [v4.0.0-alpha.2](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.2)
-- APK: `Meteon_4.0.0-alpha.2_arm64.apk` (`17,473,101` bytes)
-- SHA-256: `ec054a396304f72f8ae7b0b08f6c2cd084e8f0cab58acd72b8518af1193067da`
-- CI run: [52053086354](https://github.com/Mirapakaya/Meteon/actions/runs/52053086354) (`Rust checks & tests`, `Android APK (arm64)`, and `Emulator Verification (x86_64)` passed on API 35 + `lavapipe`)
+- Release: [v4.0.0-alpha.3](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.3)
+- APK: `Meteon_4.0.0-alpha.3_arm64.apk` (`17,796,685` bytes)
+- SHA-256: `91db1fe49e0d84feffe128afdce1fe9ca6fd3f4833477f42a5803d067bd8c7ec`
+- CI run: [52061014089](https://github.com/Mirapakaya/Meteon/actions/runs/52061014089) (`Rust checks & tests`, `Android APK (arm64)`, and `Emulator Verification (x86_64)` passed on API 35 + `lavapipe`)
 
 ## Screenshots (Android Emulator, API 35)
 
-Captured from the pure Rust + Tessera 4.0 Android build using vendored Lucide SVG icons and bundled OFL fonts (`Inter`, `Source Serif 4`, `JetBrains Mono`). Onboarding and empty Home come from a clean fresh install; populated Home, page editor, and block menu use the debug-only `.meteon/seed-debug` flag.
+Captured from the pure Rust + Tessera 4.0 Android build using vendored Lucide SVG icons and bundled OFL fonts (`Inter`, `Source Serif 4`, `JetBrains Mono`). Onboarding, empty Home, page typing, format/color, block actions, and page actions come from a clean fresh install; populated Home and block menu use the debug-only `.meteon/seed-debug` flag.
 
-| Create Profile (Fresh) | Use Case (Fresh) | Tips (Fresh) |
+| Create Profile (Light) | Create Profile (Dark) | Home Empty (Fresh) |
 |---|---|---|
-| ![Create Profile](docs/visual/s02-create-profile.png) | ![Use Case](docs/visual/s03-use-case.png) | ![Tips](docs/visual/s04-tips.png) |
+| ![Create Profile](docs/visual/s02-create-profile.png) | ![Create Profile Dark](docs/visual/s02-create-profile-dark.png) | ![Home Empty](docs/visual/s06-home-clean.png) |
 
-| Home Empty (Fresh) | Home (Light) | Home (Dark) |
+| Home (Light) | Home (Dark) | Page Editor + IME |
 |---|---|---|
-| ![Home Empty](docs/visual/s06-home-clean.png) | ![Home Light](docs/visual/s06-home-light.png) | ![Home Dark](docs/visual/s06-home-dark.png) |
+| ![Home Light](docs/visual/s06-home-light.png) | ![Home Dark](docs/visual/s06-home-dark.png) | ![Page IME](docs/visual/s11-new-page-ime.png) |
 
-| New Menu | Workspace Menu | Search |
+| Insert Block (34 Types) | Format & Color | Block Actions |
 |---|---|---|
-| ![New Menu](docs/visual/s07-new-menu.png) | ![Workspace Menu](docs/visual/s08-workspace-menu.png) | ![Search](docs/visual/s09-search.png) |
+| ![Insert Block](docs/visual/s13-block-menu.png) | ![Format Color](docs/visual/s14-format-color.png) | ![Block Actions](docs/visual/s15-block-actions.png) |
 
-| Search Filters | Page Editor | Block Menu |
+| Page Actions (Per-Page Options) | Search | Search Filters |
 |---|---|---|
-| ![Search Filters](docs/visual/s10-search-filters.png) | ![Page Editor](docs/visual/s11-page.png) | ![Block Menu](docs/visual/s13-block-menu.png) |
+| ![Page Actions](docs/visual/s20-page-actions.png) | ![Search](docs/visual/s09-search.png) | ![Search Filters](docs/visual/s10-search-filters.png) |
 
-| Page Actions (OFL Fonts) | Assistant (Off by Default) | Inbox |
+| Assistant (Off by Default) | Inbox | Settings (Light) |
 |---|---|---|
-| ![Page Actions](docs/visual/s20-page-actions.png) | ![Assistant](docs/visual/s40-assistant.png) | ![Inbox](docs/visual/s43-inbox.png) |
+| ![Assistant](docs/visual/s40-assistant.png) | ![Inbox](docs/visual/s43-inbox.png) | ![Settings Light](docs/visual/s44-settings-light.png) |
 
-| Settings (Light) | Settings (Dark) |
-|---|---|
-| ![Settings Light](docs/visual/s44-settings-light.png) | ![Settings Dark](docs/visual/s44-settings-dark.png) |
+| Settings (Dark) | New Menu | Workspace Menu |
+|---|---|---|
+| ![Settings Dark](docs/visual/s44-settings-dark.png) | ![New Menu](docs/visual/s07-new-menu.png) | ![Workspace Menu](docs/visual/s08-workspace-menu.png) |
 
 ## Architecture
 
-- `crates/meteon-core/` — document model, rich text, command layer, block editor, databases, tasks, calendar, journal, canvas, mind map, graph, flashcards, search, encryption, incremental Markdown + lossless JSON persistence.
+- `crates/meteon-core/` — document model, 34 block types, Markdown + lossless JSON round-trips, shortcuts & inline triggers, content-hashed attachment store (`assets.rs`), rich text, command layer, databases, tasks, calendar, journal, canvas, mind map, graph, flashcards, search, encryption.
 - `src/save_worker.rs` — debounced (500 ms) background save queue with atomic flush and error reporting.
 - `src/design/` — linear sRGB light/dark tokens, typography scale, motion curves, embedded Lucide SVGs (`assets/icons/`), Meteon mark (`assets/brand/meteon-mark.svg`).
 - `src/components/` — custom `#[tessera]` component kit (zero Material 3 widget appearances).
-- `src/screens/` — onboarding, home, search, page & sheets, databases, assistant, inbox, settings, tools.
-- `src/platform/android.rs` — safe JNI helpers (`with_local_frame`, exception clearing, cached `getFilesDir`, `uiMode`, `fontScale`).
+- `src/screens/` — onboarding, home, search, full block editor & sheets, databases, assistant, inbox, settings, tools.
+- `src/platform/android.rs` — safe JNI helpers (`with_local_frame`, exception clearing, cached `getFilesDir`, `uiMode`, `fontScale`, `ClipboardManager`).
 
 ## Current Status
 
-- Phase 1 (Bugs 1–14, command layer, undo history, incremental saves, Trash safety, onboarding on fresh vaults) is **Tested** (50/50 workspace tests passing) and core flows are **Verified on emulator** (API 35, zero crashes).
-- See [docs/STATUS.md](docs/STATUS.md) and [docs/BACKLOG.md](docs/BACKLOG.md) for exact verification status, open gaps, and physical-device items.
+- **Phase 1** (Bugs 1–14, command layer, undo history, incremental saves, Trash safety, fresh-install onboarding): **Tested** & **Verified on emulator**.
+- **Phase 2** (34 block types, shortcuts & triggers, tables/columns/tabs, synced blocks, backlinks, per-page options, attachments core, auto-focus IME): **Tested** (55/55 workspace tests passing) & core editor/IME/persistence flows **Verified on emulator** (API 35, zero crashes).
+- See [docs/STATUS.md](docs/STATUS.md) and [docs/BACKLOG.md](docs/BACKLOG.md) for exact status and open gaps.

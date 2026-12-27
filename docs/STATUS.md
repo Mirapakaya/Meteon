@@ -1,39 +1,36 @@
 # Meteon 4.0 — Status
 
-Last verified commit: `c03690f` on `android-rust-rewrite`.
-CI run: [52053086354](https://github.com/Mirapakaya/Meteon/actions/runs/52053086354) — all 3 jobs passed (`Rust checks & tests`, `Android APK (arm64)`, `Emulator Verification (x86_64)`).
-Published release: [v4.0.0-alpha.2](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.2) (`Meteon_4.0.0-alpha.2_arm64.apk`, `17,473,101` bytes, `debug-signed-alpha`).
+Last verified commit: `313f1e5` on `android-rust-rewrite`.
+CI run: [52061014089](https://github.com/Mirapakaya/Meteon/actions/runs/52061014089) — all 3 jobs passed (`Rust checks & tests` 1m15s, `Android APK (arm64)` 5m44s, `Emulator Verification (x86_64)` 9m15s).
+Published release: [v4.0.0-alpha.3](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.3) (`Meteon_4.0.0-alpha.3_arm64.apk`, `17,796,685` bytes, `debug-signed-alpha`, SHA-256 `91db1fe49e0d84feffe128afdce1fe9ca6fd3f4833477f42a5803d067bd8c7ec`).
 
 Status vocabulary: `Not started`, `In progress`, `Tested`, `Verified on emulator`, `Verified on phone`.
 
-## What a User Can Do Now (Phase 1)
+## What a User Can Do Now (Phases 1 & 2)
 
-- Fresh installs open **Create your profile** → **Use case** → **Tips** → clean empty **Home** with zero sample travel database (`Verified on emulator`).
-- Create pages that open directly in the editor and persist both readable Markdown (`files/vault/*.md` with `meteon_id`) and lossless block state (`files/vault/.meteon/blocks/<id>.json`) across force-stop and relaunch (`Verified on emulator`).
-- Split, merge/backspace, delete, indent/outdent, reorder, and format (`B`/`I`/`U`/`S` Markdown markers) blocks through `meteon-core` commands with per-page undo/redo history and typing-pause coalescing (`Tested`).
-- Move pages with cycle protection across all valid targets, deep-duplicate pages preserving parent/cover/tags/blocks/database links, trash subtrees, restore trashed pages, delete forever, and empty Trash with confirmation dialogs (`Tested`).
-- Keep provider API keys out of `workspace.json` (stored in `config_dir/provider_secrets.json`, mode `0600` on Unix) (`Tested` + `Verified on emulator` vault dump).
-- Back up corrupt `workspace.json` to `.meteon/workspace.json.corrupt.<ts>.bak` and enter read-only guard instead of overwriting user data (`Tested`).
-- Save incrementally off the UI thread via debounced `SaveWorker` (500 ms) with `.meteon/journal.json` crash recovery and surfaced Retry banner on write error (`Tested`).
-- Display cold-start light and dark modes on Home, Onboarding, Block Menu, and Page Editor (`Verified on emulator`).
+- Fresh installs open **Create your profile** → **Use case** → **Tips** → clean empty **Home** with zero sample travel database; dark-mode disabled `Next` button renders cleanly muted (`Verified on emulator`).
+- Creating a new page opens the editor, auto-focuses the title editor after mount, raises the Android soft keyboard, accepts typing immediately, and persists both `.md` (`meteon_id`) and `.meteon/blocks/<id>.json` across `am force-stop` (`Verified on emulator` — `Phase2TitleUntitled` saved & reopened).
+- Insert and edit **all 34 block types** (`Paragraph`, `Heading 1–4`, `Bullet`, `Numbered`, `To-do`, `Toggle`, `Toggle heading`, `Callout`, `Quote`, `Divider`, `Code`, `Equation`, `Diagram`, `Contents`, `Breadcrumb`, `Table`, `Columns`, `Tabs`, `Image`, `Video`, `Audio`, `PDF`, `File`, `Bookmark`, `Page link`, `Embed page`, `Database`, `Canvas`, `Synced block`, `Button`, `Date`) with lossless JSON + readable Markdown round-trips (`Tested` in `phase2_editor.rs`; scrollable `Insert block` sheet `Verified on emulator`).
+- Fix Markdown table serialization so multi-row tables round-trip as one table block (`Tested`).
+- Use Markdown shortcuts (`# `..`#### `, `- `, `1. `, `[] `, `[x] `, `> `, `" `, `---`, ```` ``` ````, `$$ `, `!> `), inline `/`, `@`, `[[` trigger bar, synced block propagation + `Unsync` + `"Source deleted"` state, live backlinks, `"Page deleted"` broken-link state, and `Table`/`Tabs`/`Columns` controls (`Tested`).
+- Use **Format & Color** (`B`, `I`, `U`, `S`, `` ` `` + persisted text color swatches) and **Block actions** (`Duplicate block`, `Copy block link`, `Comment`, `Delete block`, `Turn into`) (`Tested`; sheets `Verified on emulator`).
+- Configure **per-page options** (`Font`: Default/Serif/Mono, `Small text`, `Full width`) saved to `workspace.json` (`Verified on emulator` — `"font": "serif"` confirmed in `run-as` dump).
+- Use `Code` block language cycling, `Wrap` toggle, and Android `ClipboardManager` JNI copy helper (`Tested`; clipboard tap on phone pending).
+- Store attachments via content-hashed `assets.rs` (`SHA-256` dedupe, path-traversal guard, reference-safe deletion) (`Tested`).
 
 ## Verification Matrix
 
-- Host checks (`cargo fmt --all -- --check`, `cargo check --all-targets`, `cargo test --workspace` **50/50**, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo tessera check` 0 warnings): **Tested**.
-- Phase 1 unit & regression suite (`crates/meteon-core/tests/phase1_bugs.rs`, 12 tests covering bugs 1, 3, 4, 5, 7, 8, 9, 12, 13, 14, locked-page guards, and 20 mixed blocks lossless roundtrip): **Tested**.
-- Fresh install onboarding (`S02`→`S03`→`S04`→clean `Home`), `New page`, `Basic blocks` grid (`S13`), `Page actions` (`S20`), `Home` light & dark, force-stop persistence, and `run-as` vault inspection (`emulator-crash.txt` = 0 bytes, zero `api_key`, zero sample DB): **Verified on emulator** (API 35).
+- Host checks (`cargo fmt --all -- --check`, `cargo check --workspace --all-targets`, `cargo test --workspace` **55/55**, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo tessera check` 0 warnings): **Tested**.
+- `crates/meteon-core/tests/phase2_editor.rs` (5 tests: all 34 block kinds round-trip incl. Telugu & emoji, shortcuts/triggers, table/tabs/color/turn-into/duplicate, synced blocks/backlinks/ancestors/TOC/page options, attachments dedupe & refcount): **Tested**.
+- Fresh-install onboarding (light & dark), auto-focus + IME title typing, `Insert block` (34 types), `Format & Color`, `Block actions`, `Page actions` (no toast overlap), force-stop persistence, and `run-as` vault dump (`emulator-crash.txt` = 0 bytes, zero `api_key`, `"databases": []`, `"font": "serif"`): **Verified on emulator** (API 35).
 
 ## Still Broken / Open Gaps
 
-- `adb shell input text "Phase1Note"` immediately after opening a newly created page did not type into `Untitled` (initial `auto_focus` timing / IME attachment not yet connected to newly mounted `TextInputController`). Real touch-to-focus + typing + IME testing stays in **Phase 2**.
-- Interactive emulator verification of **Move to**, **Trash → Restore / Delete forever / Empty Trash**, **Undo / Redo**, and **Split / Delete block** taps is still **Tested** only (unit tests pass; not yet tapped end-to-end on emulator).
-- Visual polish items noticed in API 35 screenshots:
-  - `s11-page.png`: To-do text wraps mid-word (`"Pri / vate"`); right hairline divider in `KeyboardToolbar` slightly overlaps the `↓` icon edge.
-  - `s06-home-dark.png` / onboarding dark mode: disabled `Next` button alpha blends too saturated over `#1F1F1F` (linear sRGB alpha).
-  - `p1-07`/`p1-08`: `"Page created"` toast remains visible over bottom sheets instead of auto-dismissing / positioning above sheets.
-  - `s43-inbox.png`: subtitle `"Due today · Tasks"` sits close to the bottom hairline border.
-- Live dynamic `uiMode` dark-mode switch without relaunch is not yet wired.
-- `Upload photo (optional)` on onboarding is static text until the Photo Picker JNI bridge lands.
-- Remaining feature phases (2–9): full rich-text selection/handles & attachments, search/history/comments polish, database builders & 1,000-row UI smoothness, reminders/AlarmManager, canvas/graph/PDF, backup/restore/encryption UI, assistant streaming/tools/mock-server tests, languages/TalkBack/widgets.
+- New page default title starts as `"Untitled"` text instead of empty `""` with placeholder `"New page"`, so auto-focus typing prepended to `"Untitled"` (`"Phase2TitleUntitled"`). Fix in Phase 3 by passing `""` on `create_page` (while keeping `display_title()` as `"Untitled"`).
+- Android **SAF / Photo Picker JNI** is not yet wired (`capabilities().saf_picker == false`), so media blocks currently edit vault paths + captions honestly rather than launching the system file picker.
+- Mid-word wrapping inside editable `text_input` (`"Pri / vate"`) is an upstream `tessera-components` 4.1.0 limitation (`glyphon::Wrap::Glyph`, `set_wrap` is `pub(crate)`).
+- Telugu/swipe/voice/autocorrect IME tests, cross-block selection handles, and drag-to-reorder blocks are **Not started** on a physical device/emulator.
+- Visual polish: `s43-inbox.png` subtitle bottom spacing; live dynamic `uiMode` dark-mode switch without relaunch.
+- Remaining phases (3–9): Home/tree/search/trash/history/comments/onboarding end-to-end taps, databases (1,000 rows), tasks/reminders (`AlarmManager`), canvas/mind-map/graph/flashcards/PDF, import/export/backup/encryption UI, assistant streaming/mock-server, languages/TalkBack/widgets.
 - Production keystore signing: copy `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`, and `ANDROID_KEY_ALIAS` from `Mirapakaya/Meteon-3.0.0` → `Mirapakaya/Meteon` Settings → Secrets → Actions.
 - Real Android phone testing: **Not started**.
