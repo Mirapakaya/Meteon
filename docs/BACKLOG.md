@@ -41,12 +41,14 @@ Status vocabulary: `Not started`, `In progress`, `Tested`, `Verified on emulator
 - [x] S11 Page editor + auto-focus IME, S13 Insert block (34 types), S14 Format & Color, S15 Block actions, S20 Page actions — **Verified on emulator**
 - [x] S29 Table, S30 Board, S31 Calendar, S33 Gallery, S36 Layout picker (11), S37 View settings, S39 Row Detail Peek — **Verified on emulator**
 - [ ] S01 Splash (cold-start frame before mount) — **Not started**
-- [ ] S21–S28 Icon, Cover, Move, Export, History, Comments, Templates — **Not started**
+- [ ] S21–S27 Icon, Cover, Move, Export, History, Comments — **In progress** (core **Tested**, emulator verification partial)
+- [x] S28 Templates (19 offline templates + description search + custom template CRUD) — **Tested** (emulator screenshot **Not captured** yet; fix CI tap to `y=1915`)
 - [ ] S32 List, S34 Timeline, S35 Chart, S38 Dashboard/Map/Feed/Form emulator tap-through — **Not started**
-- [ ] S49 Tasks, Calendar, Journal, Canvas, Graph, Flashcards, Files/Archive, Quick Capture, Workspaces — **Not started**
+- [x] Tasks, Task detail sheet, Calendar day agenda, Inbox w/ notification permission banner & `New local reminder` sheet, Journal — **Verified on emulator** (`p5-01`..`p5-05`, `s43-inbox`)
+- [ ] Canvas, Mind map, Graph, Flashcards, Tags, PDF, Files/Archive, Quick Capture — **Not started** (Phase 6)
 
 ## Phases 5–9
-- [ ] Phase 5: Tasks, calendar, reminders (`AlarmManager`), inbox, journal, templates — **Not started**
+- [x] Phase 5: Tasks, calendar agenda, Inbox, Journal — **Verified on emulator** (`v4.0.0-alpha.6`, `c2db14e`); `AlarmManager` + `BOOT_COMPLETED` receiver **Tested** & registration verified via `dumpsys` (real device reboot firing **Not verified on phone**); Templates **Tested** (screenshot pending)
 - [ ] Phase 6: Canvas, mind map, graph, flashcards, tags, PDF evaluation — **Not started**
 - [ ] Phase 7: Import, export, backup/restore, app lock, encryption UI — **Not started**
 - [ ] Phase 8: Assistant streaming, tools, undo, 429/503 retry, cancel (mock server tests) — **Not started**

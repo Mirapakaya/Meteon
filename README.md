@@ -10,10 +10,10 @@ A private, offline-first workspace for notes, databases, tasks, journals, flashc
 
 Latest alpha build (`debug-signed-alpha` until production signing secrets are added to repository Actions secrets):
 
-- Release: [v4.0.0-alpha.5](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.5)
-- APK: `Meteon_4.0.0-alpha.5_arm64.apk` (`19,074,637` bytes)
-- SHA-256: `fe87a5e5863d53c9db2ab46781c2ef9f5ac5300dc5e5878efb9169ce5cd470ad`
-- CI run: [52078274401](https://github.com/Mirapakaya/Meteon/actions/runs/52078274401) (`Rust checks & tests`, `Android APK (arm64)`, and `Emulator Verification (x86_64)` passed on API 35 + `lavapipe`)
+- Release: [v4.0.0-alpha.6](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.6)
+- APK: `Meteon_4.0.0-alpha.6_arm64.apk` (`19,381,837` bytes)
+- SHA-256: `2637ae203c57926f1d478a36113507c7ca5539808a82296dfea60bffac33a2e5`
+- CI runs: [52088116023](https://github.com/Mirapakaya/Meteon/actions/runs/52088116023) (`Rust checks & tests`, `Android APK (arm64)`, and `Emulator Verification (x86_64)` passed on API 35 + `lavapipe`) & [52091432054](https://github.com/Mirapakaya/Meteon/actions/runs/52091432054) (Tasks, Task detail, and Calendar agenda captures)
 
 ## Screenshots (Android Emulator, API 35)
 
@@ -39,25 +39,30 @@ Captured from the pure Rust + Tessera 4.0 Android build using vendored Lucide SV
 |---|---|---|
 | ![DB Calendar](docs/visual/p4-04-db-calendar.png) | ![DB Gallery](docs/visual/p4-05-db-gallery.png) | ![DB Layout Picker](docs/visual/p4-06-db-layout-picker.png) |
 
-| Database View Settings | Insert Block (34 Types) | Format & Color |
+| Database View Settings | Tasks & Filters | Task Detail & Reminders |
 |---|---|---|
-| ![DB Settings](docs/visual/p4-07-db-settings.png) | ![Insert Block](docs/visual/s13-block-menu.png) | ![Format Color](docs/visual/s14-format-color.png) |
+| ![DB Settings](docs/visual/p4-07-db-settings.png) | ![Tasks](docs/visual/p5-01-tasks.png) | ![Task Detail](docs/visual/p5-02-task-detail.png) |
 
-| Block Actions | Page Actions (Per-Page Options) | Search |
+| Calendar Day Agenda | New Local Reminder Sheet | Journal |
 |---|---|---|
-| ![Block Actions](docs/visual/s15-block-actions.png) | ![Page Actions](docs/visual/s20-page-actions.png) | ![Search](docs/visual/s09-search.png) |
+| ![Calendar Agenda](docs/visual/p5-03-calendar-agenda.png) | ![New Local Reminder](docs/visual/p5-04-inbox-reminder.png) | ![Journal](docs/visual/p5-05-journal.png) |
 
-| Search Filters | Assistant (Off by Default) | Inbox |
+| Insert Block (34 Types) | Format & Color | Block Actions |
 |---|---|---|
-| ![Search Filters](docs/visual/s10-search-filters.png) | ![Assistant](docs/visual/s40-assistant.png) | ![Inbox](docs/visual/s43-inbox.png) |
+| ![Insert Block](docs/visual/s13-block-menu.png) | ![Format Color](docs/visual/s14-format-color.png) | ![Block Actions](docs/visual/s15-block-actions.png) |
 
-| Settings (Light) | Settings (Dark) | New Menu (Page, DB, Chat) |
+| Page Actions (Per-Page Options) | Search | Search Filters |
 |---|---|---|
-| ![Settings Light](docs/visual/s44-settings-light.png) | ![Settings Dark](docs/visual/s44-settings-dark.png) | ![New Menu](docs/visual/s07-new-menu.png) |
+| ![Page Actions](docs/visual/s20-page-actions.png) | ![Search](docs/visual/s09-search.png) | ![Search Filters](docs/visual/s10-search-filters.png) |
 
-| Workspace Menu | | |
+| Assistant (Off by Default) | Inbox & Permission Banner | Settings (Light) |
 |---|---|---|
-| ![Workspace Menu](docs/visual/s08-workspace-menu.png) | | |
+| ![Assistant](docs/visual/s40-assistant.png) | ![Inbox](docs/visual/s43-inbox.png) | ![Settings Light](docs/visual/s44-settings-light.png) |
+
+| Settings (Dark) | New Menu (Page, DB, Chat) | Workspace Menu |
+|---|---|---|
+| ![Settings Dark](docs/visual/s44-settings-dark.png) | ![New Menu](docs/visual/s07-new-menu.png) | ![Workspace Menu](docs/visual/s08-workspace-menu.png) |
+
 
 ## Architecture
 

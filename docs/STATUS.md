@@ -1,37 +1,36 @@
-# Meteon 4.0 — Status
+# Meteon 4.0 Status
 
-Last verified commit: `a24afa0` (on top of Phase 4 core/UI `dd80cad`) on `android-rust-rewrite`.
-CI run: [52078274401](https://github.com/Mirapakaya/Meteon/actions/runs/52078274401) — all 3 jobs passed (`Rust checks & tests` 1m26s, `Android APK (arm64)` 6m56s, `Emulator Verification (x86_64)` passed, `emulator-crash.txt` = 0 bytes).
-Published release: [v4.0.0-alpha.5](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.5) (`Meteon_4.0.0-alpha.5_arm64.apk`, `19,074,637` bytes, `debug-signed-alpha`, SHA-256 `fe87a5e5863d53c9db2ab46781c2ef9f5ac5300dc5e5878efb9169ce5cd470ad`).
+- **Branch:** `android-rust-rewrite`
+- **Latest APK Release:** [`v4.0.0-alpha.6`](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.6) (`debug-signed-alpha`, `19,381,837` bytes, SHA-256 `2637ae203c57926f1d478a36113507c7ca5539808a82296dfea60bffac33a2e5`)
+- **Latest Code Commit:** `c2db14e` (Phase 5 feature commit `19eb48e`, UI/sheet/placeholder fix `c2db14e`)
+- **Latest CI Runs:** [`52088116023`](https://github.com/Mirapakaya/Meteon/actions/runs/52088116023) (all 3 jobs green, APK published) · [`52091432054`](https://github.com/Mirapakaya/Meteon/actions/runs/52091432054) (`skip_apk=true`, Tasks/Task detail/Calendar agenda captures)
+- **Emulator Crash Log:** `0` bytes (`emulator-crash.txt` across both API 35 runs)
 
-Status vocabulary: `Not started`, `In progress`, `Tested`, `Verified on emulator`, `Verified on phone`.
+## Completed Phases
 
-## What a User Can Do Now (Phases 1–4)
-
-- **Databases (Phase 4):**
-  - Create new local databases from Home **New menu → Database**, and see **all** workspace databases listed under `Private` (`Verified on emulator` — `s07-new-menu.png` + `Travel Log` in `s06-home-light.png`).
-  - Use **all 19 property types** (`Text`, `Number`, `Select`, `Multi-select`, `Status`, `Date`, `Checkbox`, `URL`, `Email`, `Phone`, `Files`, `Created time`, `Last edited`, `Relation`, `Rollup` w/ all 22 ops, `Formula` w/ `#ERR:` safety, `Button` local action, `Place` offline coords, `Profile`) with backward-compatible JSON serialization (`Tested` in `phase4_databases.rs`).
-  - Browse **Table** (virtualized `lazy_column` + live footer totals `Rating: Average (4.67)`), **Board** (dynamic option-ordered columns w/ `+ New`), **Calendar** (real Monday-first month grid w/ prev/next/Today), **Gallery** (virtualized 2-column cards), **Layout picker** (all 11 layouts), **View settings** (editable Name/Description, Properties, Filters, Sort & group, Color rules, Automations, Row open mode, Import CSV, **real Export CSV to `<vault>/exports/`**), and **editable Row Detail Peek** (all 19 fields, Sub-items, Duplicate, Delete confirm) (`Verified on emulator` — `p4-01`..`p4-07`).
-  - Also implemented (virtualized/dynamic): **List**, **Timeline** (real date spans), **Chart** (dynamic property selector), **Dashboard** (live KPIs + breakdown), **Map** (offline coordinate scatter canvas, zero tile requests), **Feed** (card stream), and **Form** (multi-property submission) (`Tested` core helpers + compiled in APK).
-  - Precomputed `filtered_sorted_indices` cached by `(db_id, db_rev, db_query)` so **1,000-row** filter + sort + group + persist + reload completes smoothly (~30 ms in debug test) (`Tested` in `phase4_databases.rs`).
-  - Home floating dock is now hidden on `Route::Database(_)` so database rows and bottom sheets have full vertical space (`Verified on emulator`).
-- **Home, Tree, Search, Trash, History, Comments & Workspaces (Phase 3):** fresh-install → create `FreshNote` (empty default title) → Move to Trash → Trash → Restore → `am force-stop` persistence, recursive cycle-safe tree, `last_opened_at` Recents, favorite reordering, privacy-safe search, upgraded Comments & History, and local Workspaces CRUD (`Tested` & core flow `Verified on emulator`).
-- **Full Block Editor & Attachments (Phase 2):** all 34 block types, shortcuts & inline triggers, synced blocks, backlinks, Format & Color, Block actions, per-page options, auto-focus IME, and content-hashed attachment store (`Tested` & core sheets `Verified on emulator`).
-- **Foundation & Safety (Phase 1):** command layer, undo history, debounced `SaveWorker`, `.meteon/journal.json`, corrupt `workspace.json` backup guard, secrets separation, and clean onboarding (`Tested` & `Verified on emulator`).
+- **Tasks, Calendar, Native Reminders, Inbox, Journal & Templates (Phase 5):**
+  - **Core (`meteon-core`):** task priority/repeat/filter/sort (`Open`, `Today`, `Overdue`, `Done`, `All`), subtask CRUD, `depends_on` cleanup on delete, deduplicated overdue/today Inbox sync, unified `CalendarAgenda` (tasks + journal entries + dated database rows), and custom template round-trips (`Tested` — `phase5_productivity.rs`, 4/4).
+  - **Android Native Reminders (`ReminderBridge.java`, `ReminderReceiver.java`, `AndroidManifest.xml`, `proguard-rules.pro`):** `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `SCHEDULE_EXACT_ALARM`, `NotificationChannel("meteon_reminders")`, `SharedPreferences` persistence, `AlarmManager.setExactAndAllowWhileIdle` with `setAndAllowWhileIdle` fallback, `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` reschedule receiver, ProGuard `-keep` rules, JNI `load_app_class` + 2-second cached permission query + UI-thread permission prompt (`Verified on emulator` registration via `dumpsys package org.phireox.meteon`; real device reboot firing **Not verified on phone**).
+  - **UI & Global Polish:** Tasks screen w/ filters, scrollable Task Detail sheet (`Priority`, `Due date` presets, `Repeat`, `AlarmManager` presets, subtasks, delete confirmation), unified Calendar day agenda (`Journal`, `+ Task`), Inbox runtime notification permission banner + `New local reminder` bottom sheet + Read/Open/Archive/Delete actions, Journal search & empty state, Templates description search & custom template CRUD. Elevated Inbox & Task sheets into full-screen overlays above top pills and floating dock, added visible muted placeholders to `clean_input` and `bare_input` app-wide, and increased bottom sheet clearance (`Verified on emulator` except `Templates` screenshot).
+- **Databases (Phase 4):** all 19 property types, 22 rollup ops, 11 views, formulas, relations, automations, offline place parser, CSV export, and 1,000-row scaling (`Tested` & core views `Verified on emulator`).
+- **Workspace Core & Navigation (Phase 3):** clean empty default titles, Trash & Restore + `am force-stop` persistence, recursive cycle-safe tree, Recents, favorite reorder, privacy-safe search, Comments/History, Workspaces CRUD (`Tested` & core flow `Verified on emulator`).
+- **Full Block Editor & Attachments (Phase 2):** 34 block types, shortcuts & inline triggers, synced blocks, backlinks, Format & Color, Block actions, per-page options, IME, content-hashed attachments (`Tested` & core sheets `Verified on emulator`).
+- **Foundation & Safety (Phase 1):** command layer, undo history, debounced `SaveWorker`, `.meteon/journal.json`, corrupt `workspace.json` backup guard, secrets separation, clean onboarding (`Tested` & `Verified on emulator`).
 
 ## Verification Matrix
 
-- Host checks (`cargo fmt --all -- --check`, `cargo check --workspace --all-targets`, `cargo test --workspace` **62/62**, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo tessera check` 0 warnings): **Tested**.
-- `crates/meteon-core/tests/phase4_databases.rs` (4 tests: all 19 property types & legacy JSON compat; cross-DB Relation + 22 Rollup ops + Formula error safety + Button + Automations + Profile; property CRUD, cycle-safe sub-items, bulk ops, offline coords/calendar/timeline/chart/CSV; 1,000-row filter+sort+group+persist+reload): **Tested**.
-- API 35 emulator (`v4.0.0-alpha.5`, `a24afa0`, `emulator-crash.txt` = 0 bytes): `p4-01-db-table.png`, `p4-02-db-row-peek.png`, `p4-03-db-board.png`, `p4-04-db-calendar.png`, `p4-05-db-gallery.png`, `p4-06-db-layout-picker.png`, `p4-07-db-settings.png`, `s07-new-menu.png`, `s09-search.png`, `s43-inbox.png`: **Verified on emulator**.
+- Host checks (`cargo fmt --all -- --check`, `cargo check --workspace --all-targets`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` **66/66**): **Tested**.
+- `crates/meteon-core/tests/phase5_productivity.rs` (4/4): **Tested**.
+- `dumpsys package org.phireox.meteon` (`emulator-alarm-receiver.txt`): `org.phireox.meteon/.ReminderReceiver` registered for `BOOT_COMPLETED`, `ACTION_FIRE_REMINDER`, and `MY_PACKAGE_REPLACED` in release-minified build: **Verified on emulator**.
+- API 35 emulator screenshots (`v4.0.0-alpha.6`, `c2db14e`): `p5-01-tasks.png`, `p5-02-task-detail.png`, `p5-03-calendar-agenda.png`, `p5-04-inbox-reminder.png`, `p5-05-journal.png`, `s43-inbox.png`, `s02-create-profile.png`: **Verified on emulator**.
 
 ## Still Broken / Open Gaps
 
-- **Back-press double-pop investigation:** Android `keyevent 4` jumped from `row_detail_sheet` straight to `Home` in CI run `52075448831` (tapping the scrim dismissed the sheet cleanly without popping `Route::Database`); inspect `system_back_handler` / `TesseraGameActivity` back dispatch on API 35.
-- **Database UI gaps (core already tested):** `Rollup` relation/target/op pickers, `Button` action target editor, and `Number` format selector are not yet exposed inline in `properties_sheet`; `Timeline`, `Chart`, `Dashboard`, `Map`, `Feed`, `List`, `Form`, `Properties`, `Filters`, `Sort & group`, `Color rules`, `Automations`, `Import CSV`, and real `Export CSV` to `exports/<name>.csv` have not yet been tapped through on the emulator.
-- `Board` drag-and-drop between columns and horizontal scrolling for 4+ `Table` columns remain **Not started**.
-- Phase 3 open items: inline **Edit** button in Comments UI (`edit_comment` tested in core), optional filename slug sync after first title edit, debounce first auto-snapshot.
-- Android **SAF / Photo Picker JNI**, cross-block selection handles, drag-to-reorder blocks, Telugu/swipe/voice IME checks, dynamic `uiMode` dark-mode switch without relaunch: **Not started**.
-- Remaining phases (5–9): tasks/calendar/reminders (`AlarmManager`)/inbox/journal/templates, canvas/mind-map/graph/flashcards/tags/PDF, import/export/backup/encryption UI, assistant streaming/mock-server, languages/TalkBack/widgets/sync.
-- Production keystore signing: copy `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`, and `ANDROID_KEY_ALIAS` from `Mirapakaya/Meteon-3.0.0` → `Mirapakaya/Meteon` Settings → Secrets → Actions.
-- Real Android phone testing (including 1,000-row scroll smoothness): **Not started**.
+- **Templates screenshot not yet captured:** `y=1768` in CI run `52091432054` opened `Files` instead of `Templates` (`Templates` sits at `y=1915` in `p5-00-tools-bottom.png`); core template catalog/custom CRUD is **Tested**, capture `Templates` in Phase 6's emulator run.
+- **Physical device verification pending:** real Android phone reboot firing for `AlarmManager` + `BOOT_COMPLETED` reminders, exact-alarm toggle behavior on Android 14+, and notification shade rendering with `R.mipmap.ic_launcher` are **Not verified on phone**.
+- **Soft keyboard & bottom dock on `Journal`:** when the keyboard opens on `Journal`, the Home floating dock rides above the keyboard (`emu_phase5_v2` `p5-03`). Hide dock while a text input is focused in a follow-up polish pass.
+- **Status bar inset flake on `lavapipe` run `52091432054`:** the top clock line sat ~2px clipped in `emu_phase5_v4` (did not occur in `emu_phase5_v2`). Verify edge-to-edge top inset on a real device.
+- **Back-press double-pop investigation:** Android `keyevent 4` jumped from `row_detail_sheet` straight to `Home` in Phase 4 CI; scrim dismissal works cleanly.
+- **Phase 4 database UI gaps:** inline `Rollup`/`Button`/`Number format` pickers, `Board` drag-and-drop, horizontal scroll for 4+ `Table` columns, and emulator captures for secondary DB views (`Timeline`, `Chart`, `Dashboard`, `Map`, `Feed`, `List`, `Form`).
+- **Remaining phases (6–9):** canvas/mind map/graph/flashcards/tags/PDF, import/export/backup/encryption UI, assistant streaming/mock-server, languages/TalkBack/widgets/sync.
+- **Production signing:** copy `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`, and `ANDROID_KEY_ALIAS` from `Mirapakaya/Meteon-3.0.0` → `Mirapakaya/Meteon` Settings → Secrets → Actions (`debug-signed-alpha` until set).
