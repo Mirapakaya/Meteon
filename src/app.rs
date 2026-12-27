@@ -6,7 +6,7 @@ use crate::{
         assistant::assistant_sheet,
         databases::database_screen,
         home::{home_overlays, home_screen},
-        inbox::inbox_screen,
+        inbox::{inbox_overlays, inbox_screen},
         onboarding::{
             create_profile_screen, preparing_overlay, splash_screen, tips_screen, use_case_screen,
         },
@@ -16,7 +16,7 @@ use crate::{
         settings::settings_screen,
         tools::{
             calendar_screen, canvas_screen, files_screen, flashcards_screen, graph_screen,
-            journal_screen, quick_capture_screen, simple_tool_screen, tasks_screen,
+            journal_screen, quick_capture_screen, simple_tool_screen, task_overlays, tasks_screen,
             workspaces_screen,
         },
     },
@@ -205,10 +205,20 @@ pub fn app() {
                                 )
                             });
                             let show_top_pills = matches!(route, Route::Home | Route::Inbox);
+                            let modal_over_dock = state.with(|s| {
+                                s.inbox_new_reminder_open
+                                    || s.selected_task_id.is_some()
+                                    || s.db_create_sheet_open
+                                    || s.workspace_menu_open
+                                    || s.home_sort_menu_open
+                                    || s.home_customize_open
+                                    || s.chats_sheet_open
+                                    || s.assistant_open
+                            });
                             let show_dock = matches!(
                                 route,
                                 Route::Home | Route::Inbox | Route::Tasks | Route::Journal
-                            );
+                            ) && !modal_over_dock;
 
                             let corrupt_warning_b = corrupt_warning.clone();
                             let last_save_error_b = last_save_error.clone();
@@ -389,6 +399,8 @@ pub fn app() {
                             }
 
                             home_overlays(state, p, scale);
+                            inbox_overlays(state, p, scale);
+                            task_overlays(state, p, scale);
                             assistant_sheet(state, p, scale);
 
                             let sheet_open = state.with(|s| {

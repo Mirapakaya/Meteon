@@ -267,9 +267,7 @@ pub fn inbox_screen(app: State<AppState>, p: Palette, scale: f32) {
                     });
             }
 
-            if app.with(|s| s.inbox_new_reminder_open) {
-                new_reminder_sheet(app, p, scale);
-            }
+
         });
 }
 
@@ -356,4 +354,11 @@ fn new_reminder_sheet(app: State<AppState>, p: Palette, scale: f32) {
                     spacer().modifier(Modifier::new().height(SPACE_12));
                 });
         });
+}
+
+#[tessera]
+pub fn inbox_overlays(app: State<AppState>, p: Palette, scale: f32) {
+    if app.with(|s| s.inbox_new_reminder_open) {
+        new_reminder_sheet(app, p, scale);
+    }
 }

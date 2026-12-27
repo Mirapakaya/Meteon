@@ -1,10 +1,11 @@
 //! Borderless/clean inputs using Tessera's text_input IME core with custom visual chrome.
 
-use crate::components::primitives::icon_vec;
+use crate::components::primitives::{icon_vec, txt};
 use crate::design::icons;
 use crate::design::tokens::*;
 use tessera_components::{
     alignment::{Alignment, CrossAxisAlignment},
+    boxed::boxed,
     md3::{
         surface::{SurfaceStyle, surface},
         text_input::{TextInputController, text_input},
@@ -63,31 +64,65 @@ pub fn clean_input(
     scale: f32,
     on_change: Option<CallbackWith<String, String>>,
 ) {
+    let show_ph = value.is_empty() && !placeholder.is_empty();
+    let ph_text = placeholder.clone();
     let st = text_style(sp(font_size, scale), 400, 1.35, family);
-    let mut ti = text_input()
+    boxed()
         .modifier(Modifier::new().fill_max_width())
-        .initial_text(value)
-        .read_only(read_only)
-        .single_line(single_line)
-        .show_scrollbar(false)
-        .background_color(p.card)
-        .focus_background_color(p.card)
-        .border_width(Dp(1.0))
-        .border_color(p.divider)
-        .focus_border_width(Dp(1.5))
-        .focus_border_color(p.accent)
-        .shape(Shape::rounded_rectangle(RADIUS_8))
-        .padding(SPACE_12)
-        .text_color(p.text)
-        .cursor_color(p.accent)
-        .selection_color(p.accent_soft)
-        .style(st)
-        .accessibility_label(placeholder);
-    let _ = password;
-    if let Some(cb) = on_change {
-        ti = ti.on_change(move |v: String| cb.call(v));
-    }
-    let _ = ti;
+        .children(move || {
+            let ph_text = ph_text.clone();
+            let mut ti = text_input()
+                .modifier(Modifier::new().fill_max_width())
+                .initial_text(value.clone())
+                .read_only(read_only)
+                .single_line(single_line)
+                .show_scrollbar(false)
+                .background_color(p.card)
+                .focus_background_color(p.card)
+                .border_width(Dp(1.0))
+                .border_color(p.divider)
+                .focus_border_width(Dp(1.5))
+                .focus_border_color(p.accent)
+                .shape(Shape::rounded_rectangle(RADIUS_8))
+                .padding(SPACE_12)
+                .text_color(p.text)
+                .cursor_color(p.accent)
+                .selection_color(p.accent_soft)
+                .style(st)
+                .accessibility_label(placeholder.clone());
+            let _ = password;
+            if let Some(cb) = on_change {
+                ti = ti.on_change(move |v: String| cb.call(v));
+            }
+            let _ = ti;
+            if show_ph {
+                row()
+                    .modifier(
+                        Modifier::new()
+                            .fill_max_width()
+                            .align(if single_line {
+                                Alignment::CenterStart
+                            } else {
+                                Alignment::TopStart
+                            })
+                            .padding_symmetric(SPACE_12, SPACE_12),
+                    )
+                    .children(move || {
+                        let mut t = txt(
+                            ph_text.clone(),
+                            font_size,
+                            400,
+                            Color::new(p.text_muted.r, p.text_muted.g, p.text_muted.b, 0.72),
+                            scale,
+                        )
+                        .single_line(single_line);
+                        if let Some(fam) = family {
+                            t = t.family(fam);
+                        }
+                        let _ = t;
+                    });
+            }
+        });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -149,48 +184,69 @@ pub fn bare_input(
         None
     };
 
-    let mut ti = text_input()
+    let show_ph = value.is_empty() && !placeholder.is_empty();
+    let ph_text = placeholder.clone();
+    boxed()
         .modifier(Modifier::new().fill_max_width())
-        .read_only(read_only)
-        .single_line(is_single)
-        .show_scrollbar(false)
-        .background_color(Color::TRANSPARENT)
-        .focus_background_color(Color::TRANSPARENT)
-        .border_width(Dp(0.0))
-        .border_color(Color::TRANSPARENT)
-        .focus_border_width(Dp(0.0))
-        .focus_border_color(Color::TRANSPARENT)
-        .padding(Dp(0.0))
-        .text_color(p.text)
-        .cursor_color(p.accent)
-        .selection_color(p.accent_soft)
-        .style(st)
-        .accessibility_label(placeholder);
-
-    if let Some(c) = controller {
-        ti = ti.controller(c);
-    } else {
-        ti = ti.initial_text(value);
-    }
-    if let Some(sub) = on_submit {
-        ti = ti.on_submit(move || sub.call());
-    }
-    if let Some(cb) = on_change {
-        ti = ti.on_change(move |v: String| {
-            if let Some(split_cb) = on_enter_split {
-                let prev = prev_text.get();
-                if let Some(pos) = find_inserted_newline(&prev, &v) {
-                    let out = split_cb.call(pos);
-                    prev_text.set(out.clone());
-                    return out;
+        .children(move || {
+            let ph_text = ph_text.clone();
+            if show_ph {
+                let mut t = txt(
+                    ph_text,
+                    size_dp,
+                    weight,
+                    Color::new(p.text_muted.r, p.text_muted.g, p.text_muted.b, 0.72),
+                    scale,
+                )
+                .single_line(is_single);
+                if let Some(fam) = family {
+                    t = t.family(fam);
                 }
+                let _ = t;
             }
-            let out = cb.call(v);
-            prev_text.set(out.clone());
-            out
+            let mut ti = text_input()
+                .modifier(Modifier::new().fill_max_width())
+                .read_only(read_only)
+                .single_line(is_single)
+                .show_scrollbar(false)
+                .background_color(Color::TRANSPARENT)
+                .focus_background_color(Color::TRANSPARENT)
+                .border_width(Dp(0.0))
+                .border_color(Color::TRANSPARENT)
+                .focus_border_width(Dp(0.0))
+                .focus_border_color(Color::TRANSPARENT)
+                .padding(Dp(0.0))
+                .text_color(p.text)
+                .cursor_color(p.accent)
+                .selection_color(p.accent_soft)
+                .style(st)
+                .accessibility_label(placeholder.clone());
+
+            if let Some(c) = controller {
+                ti = ti.controller(c);
+            } else {
+                ti = ti.initial_text(value.clone());
+            }
+            if let Some(sub) = on_submit {
+                ti = ti.on_submit(move || sub.call());
+            }
+            if let Some(cb) = on_change {
+                ti = ti.on_change(move |v: String| {
+                    if let Some(split_cb) = on_enter_split {
+                        let prev = prev_text.get();
+                        if let Some(pos) = find_inserted_newline(&prev, &v) {
+                            let out = split_cb.call(pos);
+                            prev_text.set(out.clone());
+                            return out;
+                        }
+                    }
+                    let out = cb.call(v);
+                    prev_text.set(out.clone());
+                    out
+                });
+            }
+            let _ = ti;
         });
-    }
-    let _ = ti;
 }
 
 #[tessera]

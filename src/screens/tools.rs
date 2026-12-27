@@ -273,10 +273,6 @@ pub fn tasks_screen(app: State<AppState>, p: Palette, scale: f32) {
                             spacer().modifier(Modifier::new().height(Dp(96.0)));
                         });
                 });
-
-            if app.with(|s| s.selected_task_id.is_some()) {
-                task_detail_sheet(app, p, scale);
-            }
         });
 }
 
@@ -1370,4 +1366,11 @@ pub fn workspaces_screen(app: State<AppState>, p: Palette, scale: f32) {
                     spacer().modifier(Modifier::new().height(SPACE_24));
                 });
         });
+}
+
+#[tessera]
+pub fn task_overlays(app: State<AppState>, p: Palette, scale: f32) {
+    if app.with(|s| s.selected_task_id.is_some()) {
+        task_detail_sheet(app, p, scale);
+    }
 }

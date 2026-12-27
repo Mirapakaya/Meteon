@@ -83,6 +83,7 @@ pub fn bottom_sheet(
                                     if let Some(c) = children {
                                         c.render();
                                     }
+                                    spacer().modifier(Modifier::new().height(Dp(16.0)));
                                 });
                         });
                 });
