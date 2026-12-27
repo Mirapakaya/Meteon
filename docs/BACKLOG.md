@@ -42,14 +42,15 @@ Status vocabulary: `Not started`, `In progress`, `Tested`, `Verified on emulator
 - [x] S29 Table, S30 Board, S31 Calendar, S33 Gallery, S36 Layout picker (11), S37 View settings, S39 Row Detail Peek — **Verified on emulator**
 - [ ] S01 Splash (cold-start frame before mount) — **Not started**
 - [ ] S21–S27 Icon, Cover, Move, Export, History, Comments — **In progress** (core **Tested**, emulator verification partial)
-- [x] S28 Templates (19 offline templates + description search + custom template CRUD) — **Tested** (emulator screenshot **Not captured** yet; fix CI tap to `y=1915`)
+- [x] S28 Templates (19 offline templates + description search + custom template CRUD) — **Verified on emulator** (`p5-06-templates.png`)
 - [ ] S32 List, S34 Timeline, S35 Chart, S38 Dashboard/Map/Feed/Form emulator tap-through — **Not started**
 - [x] Tasks, Task detail sheet, Calendar day agenda, Inbox w/ notification permission banner & `New local reminder` sheet, Journal — **Verified on emulator** (`p5-01`..`p5-05`, `s43-inbox`)
-- [ ] Canvas, Mind map, Graph, Flashcards, Tags, PDF, Files/Archive, Quick Capture — **Not started** (Phase 6)
+- [x] Canvas, Mind map, Graph (Global/Local), Flashcards (SM-2 review), Tags manager, PDF notes (sidecar highlights/sticky/text search) — **Verified on emulator** (`p6-01`..`p6-07`); PDF bitmap rasterization & Canvas stylus ink capture **Not started**
+- [ ] Files/Archive polish, Quick Capture — **In progress**
 
 ## Phases 5–9
 - [x] Phase 5: Tasks, calendar agenda, Inbox, Journal — **Verified on emulator** (`v4.0.0-alpha.6`, `c2db14e`); `AlarmManager` + `BOOT_COMPLETED` receiver **Tested** & registration verified via `dumpsys` (real device reboot firing **Not verified on phone**); Templates **Tested** (screenshot pending)
-- [ ] Phase 6: Canvas, mind map, graph, flashcards, tags, PDF evaluation — **Not started**
+- [x] Phase 6: Canvas, mind map, graph, flashcards, tags, PDF sidecars — **Tested** (`phase6_knowledge.rs`, 5/5) & **Verified on emulator** (`v4.0.0-alpha.7`, `9229aa3`; PDF bitmap rendering & Canvas touch ink capture **Not started**)
 - [ ] Phase 7: Import, export, backup/restore, app lock, encryption UI — **Not started**
 - [ ] Phase 8: Assistant streaming, tools, undo, 429/503 retry, cancel (mock server tests) — **Not started**
 - [ ] Phase 9: Languages, TalkBack/AccessKit, widgets, sync, production signing, physical phone checklist — **Not started**

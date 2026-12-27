@@ -10,10 +10,10 @@ A private, offline-first workspace for notes, databases, tasks, journals, flashc
 
 Latest alpha build (`debug-signed-alpha` until production signing secrets are added to repository Actions secrets):
 
-- Release: [v4.0.0-alpha.6](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.6)
-- APK: `Meteon_4.0.0-alpha.6_arm64.apk` (`19,381,837` bytes)
-- SHA-256: `2637ae203c57926f1d478a36113507c7ca5539808a82296dfea60bffac33a2e5`
-- CI runs: [52088116023](https://github.com/Mirapakaya/Meteon/actions/runs/52088116023) (`Rust checks & tests`, `Android APK (arm64)`, and `Emulator Verification (x86_64)` passed on API 35 + `lavapipe`) & [52091432054](https://github.com/Mirapakaya/Meteon/actions/runs/52091432054) (Tasks, Task detail, and Calendar agenda captures)
+- Release: [v4.0.0-alpha.7](https://github.com/Mirapakaya/Meteon/releases/tag/v4.0.0-alpha.7)
+- APK: `Meteon_4.0.0-alpha.7_arm64.apk` (`20,041,293` bytes)
+- SHA-256: `0dbddea27af51b40bdfd8b7889544da32e2bd319c03a1ff36e6c9f70b393c920`
+- CI runs: [52106797219](https://github.com/Mirapakaya/Meteon/actions/runs/52106797219) (`Rust checks & tests`, `Android APK (arm64)`, and `Emulator Verification (x86_64)` passed on API 35 + `lavapipe`) & [52100281667](https://github.com/Mirapakaya/Meteon/actions/runs/52100281667) (Templates, Mind map, Tags, and PDF notes captures)
 
 ## Screenshots (Android Emulator, API 35)
 
@@ -46,6 +46,18 @@ Captured from the pure Rust + Tessera 4.0 Android build using vendored Lucide SV
 | Calendar Day Agenda | New Local Reminder Sheet | Journal |
 |---|---|---|
 | ![Calendar Agenda](docs/visual/p5-03-calendar-agenda.png) | ![New Local Reminder](docs/visual/p5-04-inbox-reminder.png) | ![Journal](docs/visual/p5-05-journal.png) |
+
+| Offline Templates | Spatial Canvas | Mind Map |
+|---|---|---|
+| ![Templates](docs/visual/p5-06-templates.png) | ![Canvas](docs/visual/p6-01-canvas.png) | ![Mind Map](docs/visual/p6-02-mindmap.png) |
+
+| Link Graph (Global / Local) | Flashcards & Decks | Flashcards Review (SM-2) |
+|---|---|---|
+| ![Graph](docs/visual/p6-03-graph.png) | ![Flashcards](docs/visual/p6-04-flashcards.png) | ![Flashcards Review](docs/visual/p6-07-flashcards-review.png) |
+
+| Tags Manager | PDF Notes (Sidecar) | |
+|---|---|---|
+| ![Tags](docs/visual/p6-05-tags.png) | ![PDF Notes](docs/visual/p6-06-pdf-notes.png) | |
 
 | Insert Block (34 Types) | Format & Color | Block Actions |
 |---|---|---|
