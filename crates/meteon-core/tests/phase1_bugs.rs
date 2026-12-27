@@ -323,15 +323,11 @@ fn bug9_corrupt_workspace_json_is_backed_up_and_never_overwritten() {
 #[test]
 fn bug12_new_database_row_has_no_hardcoded_status_or_date() {
     let mut db = new_empty_database("Projects", "📁", 100);
-    db.properties.push(PropertyDef {
-        id: "status".into(),
-        name: "Status".into(),
-        prop_type: PropertyType::Status,
-        options: Vec::new(),
-        hidden: false,
-        formula: None,
-        relation_db_id: None,
-    });
+    db.properties.push(PropertyDef::simple(
+        "status",
+        "Status",
+        PropertyType::Status,
+    ));
     let row = add_database_row(&mut db, "Launch", BTreeMap::new(), 200);
     assert!(
         row.values.is_empty(),

@@ -703,6 +703,14 @@ pub fn new_empty_database(name: &str, icon: &str, now: i64) -> DatabaseDef {
         group_by: Default::default(),
         color_rules: Default::default(),
         automations: Default::default(),
+        description: String::new(),
+        row_open_mode: crate::database::RowOpenMode::Peek,
+        filter_expr: None,
+        date_prop_id: None,
+        timeline_end_prop_id: None,
+        chart_prop_id: None,
+        place_prop_id: None,
+        column_totals: BTreeMap::new(),
     }
 }
 

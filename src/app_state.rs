@@ -12,7 +12,12 @@ use meteon_core::{
     canvas::CanvasDoc,
     clock::{now_unix, parse_iso_date, today_iso, unix_to_ymd},
     commands::{self, HistoryEntry, PageHistory},
-    database::{DatabaseDef, PropValue, sample_travel_database},
+    database::{
+        AutomationRule, ColorRule, DatabaseDef, FilterOp, FilterRule, PropValue, PropertyType,
+        RollupOp, RowOpenMode, SortRule, add_property, add_select_option, delete_property,
+        delete_row, duplicate_row, move_property, run_button_property, sample_travel_database,
+        set_row_value, toggle_relation_link, update_row_title,
+    },
     editor::{Block, BlockDoc, BlockKind},
     flashcards::{Flashcard, ReviewRating},
     markdown::serialize_blocks_markdown,
@@ -129,6 +134,36 @@ pub struct AppState {
     pub db_layout_picker_open: bool,
     pub db_view_settings_open: bool,
     pub db_search_open: bool,
+    pub db_props_sheet_open: bool,
+    pub db_filter_sheet_open: bool,
+    pub db_sort_sheet_open: bool,
+    pub db_color_rules_open: bool,
+    pub db_automations_open: bool,
+    pub db_import_csv_open: bool,
+    pub db_create_sheet_open: bool,
+    pub db_new_db_name: String,
+    pub db_new_prop_name: String,
+    pub db_new_prop_type: PropertyType,
+    pub db_new_prop_option: String,
+    pub db_new_filter_prop: String,
+    pub db_new_filter_op: FilterOp,
+    pub db_new_filter_val: String,
+    pub db_color_prop: String,
+    pub db_color_eq: String,
+    pub db_color_name: String,
+    pub db_auto_trigger: String,
+    pub db_auto_prop: String,
+    pub db_auto_val: String,
+    pub db_csv_draft: String,
+    pub db_cal_year: i32,
+    pub db_cal_month: u32,
+    pub db_cal_selected_day: Option<String>,
+    pub db_form_values: BTreeMap<String, PropValue>,
+    pub db_form_rev: u64,
+    pub db_row_confirm_delete: Option<String>,
+    pub db_rev: u64,
+    pub db_cache_key: (String, u64, String),
+    pub db_cached_indices: Vec<usize>,
     pub inbox_filter: usize,
     pub inbox_filter_open: bool,
     pub chats_sheet_open: bool,
@@ -275,7 +310,7 @@ impl AppState {
             db_new_row_title: String::new(),
             db_form_status: String::new(),
             selected_db_row: None,
-            journal_date: today,
+            journal_date: today.clone(),
             journal_query: String::new(),
             slash_query: String::new(),
             focused_block_index: Some(0),
@@ -323,6 +358,36 @@ impl AppState {
             db_layout_picker_open: false,
             db_view_settings_open: false,
             db_search_open: false,
+            db_props_sheet_open: false,
+            db_filter_sheet_open: false,
+            db_sort_sheet_open: false,
+            db_color_rules_open: false,
+            db_automations_open: false,
+            db_import_csv_open: false,
+            db_create_sheet_open: false,
+            db_new_db_name: String::new(),
+            db_new_prop_name: String::new(),
+            db_new_prop_type: PropertyType::Text,
+            db_new_prop_option: String::new(),
+            db_new_filter_prop: String::new(),
+            db_new_filter_op: FilterOp::Contains,
+            db_new_filter_val: String::new(),
+            db_color_prop: String::new(),
+            db_color_eq: String::new(),
+            db_color_name: "green".into(),
+            db_auto_trigger: String::new(),
+            db_auto_prop: String::new(),
+            db_auto_val: String::new(),
+            db_csv_draft: String::new(),
+            db_cal_year: parse_iso_date(&today).map(|d| d.0).unwrap_or(2026),
+            db_cal_month: parse_iso_date(&today).map(|d| d.1).unwrap_or(12),
+            db_cal_selected_day: Some(today.clone()),
+            db_form_values: BTreeMap::new(),
+            db_form_rev: 0,
+            db_row_confirm_delete: None,
+            db_rev: 0,
+            db_cache_key: (String::new(), 0, String::new()),
+            db_cached_indices: Vec::new(),
             inbox_filter: 0,
             inbox_filter_open: false,
             chats_sheet_open: false,
@@ -485,6 +550,10 @@ impl AppState {
         {
             p.last_opened_at = Some(now_unix());
         }
+        if let Route::Database(id) = &self.route {
+            let id_c = id.clone();
+            self.refresh_db_cache(&id_c);
+        }
     }
 
     pub fn go_back(&mut self) -> bool {
@@ -511,6 +580,13 @@ impl AppState {
             &mut self.comments_sheet_open,
             &mut self.db_layout_picker_open,
             &mut self.db_view_settings_open,
+            &mut self.db_props_sheet_open,
+            &mut self.db_filter_sheet_open,
+            &mut self.db_sort_sheet_open,
+            &mut self.db_color_rules_open,
+            &mut self.db_automations_open,
+            &mut self.db_import_csv_open,
+            &mut self.db_create_sheet_open,
             &mut self.inbox_filter_open,
             &mut self.chats_sheet_open,
         ] {
@@ -951,6 +1027,17 @@ impl AppState {
         self.title_revisions.clear();
         self.search_query.clear();
         self.db_query.clear();
+        self.db_props_sheet_open = false;
+        self.db_filter_sheet_open = false;
+        self.db_sort_sheet_open = false;
+        self.db_color_rules_open = false;
+        self.db_automations_open = false;
+        self.db_import_csv_open = false;
+        self.db_create_sheet_open = false;
+        self.db_row_confirm_delete = None;
+        self.db_form_values.clear();
+        self.db_rev = self.db_rev.wrapping_add(1);
+        self.db_cached_indices.clear();
         self.move_search_query.clear();
         self.confirm_delete_forever = None;
         self.confirm_empty_trash = false;
@@ -1883,7 +1970,525 @@ impl AppState {
     pub fn set_db_layout(&mut self, db_id: &str, layout: meteon_core::database::DatabaseViewKind) {
         if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
             db.active_view = layout;
+            self.bump_db_rev(db_id);
             self.persist_meta();
+        }
+    }
+
+    pub fn bump_db_rev(&mut self, db_id: &str) {
+        self.db_rev = self.db_rev.wrapping_add(1);
+        self.refresh_db_cache(db_id);
+    }
+
+    pub fn refresh_db_cache(&mut self, db_id: &str) {
+        let idx = self
+            .databases
+            .iter()
+            .find(|d| d.id == db_id)
+            .or_else(|| self.databases.first())
+            .map(|d| {
+                d.filtered_sorted_indices(
+                    &self.db_query,
+                    &self.databases,
+                    &self.prefs.profile.display_name,
+                )
+            })
+            .unwrap_or_default();
+        self.db_cache_key = (db_id.to_string(), self.db_rev, self.db_query.clone());
+        self.db_cached_indices = idx;
+    }
+
+    pub fn db_filtered_indices_readonly(&self, db_id: &str) -> Vec<usize> {
+        if self.db_cache_key.0 == db_id
+            && self.db_cache_key.1 == self.db_rev
+            && self.db_cache_key.2 == self.db_query
+        {
+            return self.db_cached_indices.clone();
+        }
+        self.databases
+            .iter()
+            .find(|d| d.id == db_id)
+            .or_else(|| self.databases.first())
+            .map(|d| {
+                d.filtered_sorted_indices(
+                    &self.db_query,
+                    &self.databases,
+                    &self.prefs.profile.display_name,
+                )
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn set_db_query(&mut self, db_id: &str, query: String) {
+        self.db_query = query;
+        self.refresh_db_cache(db_id);
+    }
+
+    pub fn clear_db_filters_and_query(&mut self, db_id: &str) {
+        self.db_query.clear();
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            db.filters.clear();
+            db.filter_expr = None;
+            db.sorts.clear();
+        }
+        self.bump_db_rev(db_id);
+        self.persist_meta();
+    }
+
+    pub fn create_database(&mut self, name: &str) -> String {
+        let mut db = commands::new_empty_database(name, "🗄️", now_unix());
+        let _ = add_property(&mut db, "Status", PropertyType::Status);
+        let id = db.id.clone();
+        self.databases.push(db);
+        self.bump_db_rev(&id);
+        self.persist_meta();
+        self.toast = Some("Database created".into());
+        id
+    }
+
+    pub fn rename_database(&mut self, db_id: &str, name: &str) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && !name.trim().is_empty()
+        {
+            db.name = name.trim().to_string();
+            self.persist_meta();
+        }
+    }
+
+    pub fn set_db_description(&mut self, db_id: &str, desc: &str) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            db.description = desc.to_string();
+            self.persist_meta();
+        }
+    }
+
+    pub fn set_db_row_open_mode(&mut self, db_id: &str, mode: RowOpenMode) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            db.row_open_mode = mode;
+            self.persist_meta();
+        }
+    }
+
+    pub fn add_db_row_open_peek(&mut self, db_id: &str, title: &str) -> Option<String> {
+        let now = now_unix();
+        let pos =
+            self.databases
+                .iter()
+                .position(|d| d.id == db_id)
+                .or(if self.databases.is_empty() {
+                    None
+                } else {
+                    Some(0)
+                })?;
+        let db = &mut self.databases[pos];
+        let row = commands::add_database_row(db, title, BTreeMap::new(), now);
+        let rid = row.id;
+        self.selected_db_row = Some(rid.clone());
+        self.db_row_confirm_delete = None;
+        self.bump_db_rev(db_id);
+        self.persist_meta();
+        Some(rid)
+    }
+
+    pub fn add_db_sub_row(&mut self, db_id: &str, parent_row_id: &str, title: &str) {
+        let now = now_unix();
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            let row = commands::add_database_row(db, title, BTreeMap::new(), now);
+            if let Some(r) = db.rows.iter_mut().find(|x| x.id == row.id) {
+                r.parent_row_id = Some(parent_row_id.to_string());
+            }
+            self.selected_db_row = Some(row.id);
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn set_db_row_title(&mut self, db_id: &str, row_id: &str, title: &str) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            let _ = update_row_title(db, row_id, title, now_unix());
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn set_db_row_value(&mut self, db_id: &str, row_id: &str, prop_id: &str, val: PropValue) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            let fired = set_row_value(db, row_id, prop_id, val, now_unix());
+            if fired > 0 {
+                self.toast = Some(format!("Automation updated {fired} rule(s)"));
+            }
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn toggle_db_relation(
+        &mut self,
+        db_id: &str,
+        row_id: &str,
+        prop_id: &str,
+        target_id: &str,
+    ) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            toggle_relation_link(db, row_id, prop_id, target_id, now_unix());
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn run_db_button(&mut self, db_id: &str, row_id: &str, prop_id: &str) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            if run_button_property(db, row_id, prop_id, now_unix()) {
+                self.toast = Some("Button action ran".into());
+            } else {
+                self.toast = Some("Configure button target first".into());
+            }
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn duplicate_db_row(&mut self, db_id: &str, row_id: &str) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && let Some(new_id) = duplicate_row(db, row_id, now_unix())
+        {
+            self.selected_db_row = Some(new_id);
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+            self.toast = Some("Row duplicated".into());
+        }
+    }
+
+    pub fn delete_db_row(&mut self, db_id: &str, row_id: &str) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && delete_row(db, row_id)
+        {
+            self.selected_db_row = None;
+            self.db_row_confirm_delete = None;
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+            self.toast = Some("Row deleted".into());
+        }
+    }
+
+    pub fn submit_db_form(&mut self, db_id: &str) {
+        let title = self.db_new_row_title.trim().to_string();
+        if title.is_empty() {
+            self.toast = Some("Entry title is required".into());
+            return;
+        }
+        let values = std::mem::take(&mut self.db_form_values);
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            commands::add_database_row(db, &title, values, now_unix());
+            self.db_new_row_title.clear();
+            self.db_form_rev = self.db_form_rev.wrapping_add(1);
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+            self.toast = Some("Entry submitted".into());
+        }
+    }
+
+    pub fn add_db_property(&mut self, db_id: &str) {
+        let name = self.db_new_prop_name.trim().to_string();
+        let pt = self.db_new_prop_type;
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            match add_property(db, &name, pt) {
+                Ok(_) => {
+                    self.db_new_prop_name.clear();
+                    self.bump_db_rev(db_id);
+                    self.persist_meta();
+                    self.toast = Some(format!("Added {} property", pt.label()));
+                }
+                Err(e) => self.toast = Some(e),
+            }
+        }
+    }
+
+    pub fn delete_db_property(&mut self, db_id: &str, prop_id: &str) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && delete_property(db, prop_id)
+        {
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn move_db_property(&mut self, db_id: &str, prop_id: &str, delta: isize) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && move_property(db, prop_id, delta)
+        {
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn toggle_db_property_hidden(&mut self, db_id: &str, prop_id: &str) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && let Some(pr) = db.properties.iter_mut().find(|p| p.id == prop_id)
+        {
+            pr.hidden = !pr.hidden;
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn set_db_property_formula(&mut self, db_id: &str, prop_id: &str, expr: &str) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && let Some(pr) = db.properties.iter_mut().find(|p| p.id == prop_id)
+        {
+            pr.formula = Some(expr.to_string());
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn add_db_select_option(&mut self, db_id: &str, prop_id: &str, label: &str) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            if let Err(e) = add_select_option(db, prop_id, label, "blue") {
+                self.toast = Some(e);
+            } else {
+                self.bump_db_rev(db_id);
+                self.persist_meta();
+            }
+        }
+    }
+
+    pub fn set_db_property_relation(&mut self, db_id: &str, prop_id: &str, target_db_id: &str) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && let Some(pr) = db.properties.iter_mut().find(|p| p.id == prop_id)
+        {
+            pr.relation_db_id = Some(target_db_id.to_string());
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn set_db_column_total(&mut self, db_id: &str, prop_id: &str, op: Option<RollupOp>) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            if let Some(o) = op {
+                db.column_totals.insert(prop_id.to_string(), o);
+            } else {
+                db.column_totals.remove(prop_id);
+            }
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn add_db_filter(&mut self, db_id: &str) {
+        let prop_id = if self.db_new_filter_prop.is_empty() {
+            "title".to_string()
+        } else {
+            self.db_new_filter_prop.clone()
+        };
+        let op = self.db_new_filter_op;
+        let value = self.db_new_filter_val.clone();
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            db.filters.push(FilterRule {
+                property_id: prop_id,
+                op,
+                value,
+            });
+            self.db_new_filter_val.clear();
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn remove_db_filter(&mut self, db_id: &str, idx: usize) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && idx < db.filters.len()
+        {
+            db.filters.remove(idx);
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn add_db_sort(&mut self, db_id: &str, prop_id: &str, ascending: bool) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            db.sorts.push(SortRule {
+                property_id: prop_id.to_string(),
+                ascending,
+            });
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn toggle_db_sort_dir(&mut self, db_id: &str, idx: usize) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && let Some(sr) = db.sorts.get_mut(idx)
+        {
+            sr.ascending = !sr.ascending;
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn remove_db_sort(&mut self, db_id: &str, idx: usize) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && idx < db.sorts.len()
+        {
+            db.sorts.remove(idx);
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn set_db_group_by(&mut self, db_id: &str, prop_id: Option<String>) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            db.group_by = prop_id;
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn set_db_chart_prop(&mut self, db_id: &str, prop_id: Option<String>) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            db.chart_prop_id = prop_id;
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn add_db_color_rule(&mut self, db_id: &str) {
+        let eq = self.db_color_eq.trim().to_string();
+        if eq.is_empty() {
+            self.toast = Some("Enter a matching value".into());
+            return;
+        }
+        let color = self.db_color_name.clone();
+        let pid = self.db_color_prop.clone();
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            let prop_id = if pid.is_empty() {
+                db.properties
+                    .first()
+                    .map(|p| p.id.clone())
+                    .unwrap_or_else(|| "status".into())
+            } else {
+                pid
+            };
+            db.color_rules.push(ColorRule {
+                property_id: prop_id,
+                equals: eq,
+                color,
+            });
+            self.db_color_eq.clear();
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn remove_db_color_rule(&mut self, db_id: &str, idx: usize) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && idx < db.color_rules.len()
+        {
+            db.color_rules.remove(idx);
+            self.bump_db_rev(db_id);
+            self.persist_meta();
+        }
+    }
+
+    pub fn add_db_automation(&mut self, db_id: &str) {
+        let trig = self.db_auto_trigger.trim().to_string();
+        let sp = self.db_auto_prop.trim().to_string();
+        let sv = self.db_auto_val.trim().to_string();
+        if trig.is_empty() || sp.is_empty() {
+            self.toast = Some("Trigger status and property id required".into());
+            return;
+        }
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            db.automations.push(AutomationRule {
+                id: format!("auto-{}", uuid::Uuid::new_v4()),
+                name: format!("{trig} -> {sp}"),
+                trigger_status: trig,
+                set_property: sp,
+                set_value: sv,
+                enabled: true,
+            });
+            self.db_auto_trigger.clear();
+            self.db_auto_prop.clear();
+            self.db_auto_val.clear();
+            self.persist_meta();
+        }
+    }
+
+    pub fn set_db_automation_enabled(&mut self, db_id: &str, idx: usize, enabled: bool) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && let Some(a) = db.automations.get_mut(idx)
+        {
+            a.enabled = enabled;
+            self.persist_meta();
+        }
+    }
+
+    pub fn remove_db_automation(&mut self, db_id: &str, idx: usize) {
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id)
+            && idx < db.automations.len()
+        {
+            db.automations.remove(idx);
+            self.persist_meta();
+        }
+    }
+
+    pub fn shift_db_cal_month(&mut self, delta: i32) {
+        let total = self.db_cal_year * 12 + (self.db_cal_month as i32 - 1) + delta;
+        self.db_cal_year = total.div_euclid(12);
+        self.db_cal_month = (total.rem_euclid(12) + 1) as u32;
+    }
+
+    pub fn export_db_csv_to_disk(&mut self, db_id: &str) {
+        let Some(db) = self.databases.iter().find(|d| d.id == db_id) else {
+            self.toast = Some("Database not found".into());
+            return;
+        };
+        let csv = db.export_csv_with_context(&self.databases, &self.prefs.profile.display_name);
+        let safe: String = db
+            .name
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let safe = if safe.trim_matches('_').is_empty() {
+            "database".to_string()
+        } else {
+            safe.trim_matches('_').to_string()
+        };
+        let dir = self.vault_dir.join("exports");
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            self.toast = Some(format!("CSV export failed: {e}"));
+            return;
+        }
+        let target = dir.join(format!("{safe}.csv"));
+        match std::fs::write(&target, csv.as_bytes()) {
+            Ok(()) => self.toast = Some(format!("Saved exports/{safe}.csv")),
+            Err(e) => self.toast = Some(format!("CSV export failed: {e}")),
+        }
+    }
+
+    pub fn import_db_csv_draft(&mut self, db_id: &str) {
+        let text = self.db_csv_draft.clone();
+        if text.trim().is_empty() {
+            self.toast = Some("Paste CSV text first".into());
+            return;
+        }
+        if let Some(db) = self.databases.iter_mut().find(|d| d.id == db_id) {
+            let added = db.import_csv(&text, now_unix());
+            if added == 0 {
+                self.toast = Some("No CSV rows found".into());
+            } else {
+                self.db_csv_draft.clear();
+                self.db_import_csv_open = false;
+                self.bump_db_rev(db_id);
+                self.persist_meta();
+                self.toast = Some(format!("Imported {added} row(s)"));
+            }
         }
     }
 

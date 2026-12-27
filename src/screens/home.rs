@@ -183,11 +183,14 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
             column()
                 .modifier(Modifier::new().fill_max_width())
                 .children(move || {
-                    let (priv_open, flat_tree, first_db) = app.with(|s| {
+                    let (priv_open, flat_tree, all_dbs) = app.with(|s| {
                         (
                             s.home_private_open,
                             flatten_page_tree(&s.pages, &s.expanded_tree_ids, s.home_sort_manual),
-                            s.databases.first().map(|d| (d.id.clone(), d.name.clone())),
+                            s.databases
+                                .iter()
+                                .map(|d| (d.id.clone(), d.name.clone()))
+                                .collect::<Vec<_>>(),
                         )
                     });
                     section_header("Private".into(), p, scale)
@@ -255,7 +258,7 @@ pub fn home_screen(app: State<AppState>, p: Palette, scale: f32) {
                                 });
                             }
                         }
-                        if let Some((db_id, db_title)) = first_db {
+                        for (db_id, db_title) in all_dbs {
                             list_row(db_title, false, false, false, p, scale)
                                 .leading_svg(icons::DATABASE)
                                 .on_click(move || {
@@ -324,6 +327,15 @@ pub fn home_overlays(app: State<AppState>, p: Palette, scale: f32) {
                             s.create_page("", None, BlockDoc::with_empty_paragraph());
                         });
                     });
+                list_row("Database".into(), false, false, true, p, scale)
+                    .leading_svg(icons::DATABASE)
+                    .on_click(move || {
+                        app.with_mut(|s| {
+                            s.new_menu_open = false;
+                            s.db_new_db_name.clear();
+                            s.db_create_sheet_open = true;
+                        });
+                    });
                 list_row("Chat".into(), false, false, false, p, scale)
                     .leading_svg(icons::MESSAGE_CIRCLE)
                     .on_click(move || {
@@ -371,6 +383,45 @@ pub fn home_overlays(app: State<AppState>, p: Palette, scale: f32) {
                             s.help_sheet_open = true;
                         });
                     });
+            });
+    }
+
+    if app.with(|s| s.db_create_sheet_open) {
+        bottom_sheet(p, scale)
+            .title("New database".into())
+            .on_dismiss(move || app.with_mut(|s| s.db_create_sheet_open = false))
+            .children(move || {
+                let draft = app.with(|s| s.db_new_db_name.clone());
+                bare_input(
+                    draft,
+                    "Database name…".into(),
+                    false,
+                    FS_BODY,
+                    500,
+                    p,
+                    scale,
+                )
+                .family("Inter")
+                .sync_key("home-new-db".into())
+                .single_line(true)
+                .auto_focus(true)
+                .on_change(move |v: String| {
+                    app.with_mut(|s| s.db_new_db_name = v.clone());
+                    v
+                });
+                hline(p.divider);
+                spacer().modifier(Modifier::new().height(SPACE_12));
+                primary_button("Create database".into(), true, p, scale).on_click(move || {
+                    app.with_mut(|s| {
+                        let name = s.db_new_db_name.trim().to_string();
+                        let id =
+                            s.create_database(if name.is_empty() { "Database" } else { &name });
+                        s.db_create_sheet_open = false;
+                        s.db_new_db_name.clear();
+                        s.navigate(Route::Database(id));
+                    });
+                });
+                spacer().modifier(Modifier::new().height(SPACE_12));
             });
     }
 

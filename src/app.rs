@@ -117,6 +117,13 @@ pub fn app() {
             || s.comments_sheet_open
             || s.db_layout_picker_open
             || s.db_view_settings_open
+            || s.db_props_sheet_open
+            || s.db_filter_sheet_open
+            || s.db_sort_sheet_open
+            || s.db_color_rules_open
+            || s.db_automations_open
+            || s.db_import_csv_open
+            || s.db_create_sheet_open
             || s.assistant_open
             || s.selected_db_row.is_some()
             || !s.nav_stack.is_empty()
